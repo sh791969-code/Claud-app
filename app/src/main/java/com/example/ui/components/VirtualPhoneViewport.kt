@@ -1,9 +1,7 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
-import android.content.IntentFilter
 import android.net.Uri
-import android.os.BatteryManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -54,15 +52,14 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.EditNote
@@ -72,7 +69,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Photo
@@ -84,7 +80,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shop
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SignalWifiOff
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
@@ -102,6 +98,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -152,7 +149,10 @@ import com.example.ui.theme.SkyAzure
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
 import com.example.util.HostAppTransferHelper
+import com.example.util.HostBatteryTelemetry
 import com.example.util.HostMemoryTelemetry
+import com.example.util.HostNetworkTelemetry
+import com.example.util.HostTelemetryHelper
 import com.example.util.InstalledHostApp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -193,12 +193,47 @@ fun VirtualPhoneViewport(
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false
 ) {
+    val context = LocalContext.current
     val brand = remember(phone.brand) { DeviceBrand.fromId(phone.brand) }
     val template = remember(phone.modelId) { DeviceCatalog.findById(phone.modelId) }
     val perf = remember(phone.performanceMode) { PerformanceProfile.fromId(phone.performanceMode) }
     val activeApp = remember(phone.activeAppId) { VirtualAppId.fromId(phone.activeAppId) }
     val installedPlayApps by installedAppsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val hostAppMap = remember(hostApps) { hostApps.associateBy { it.packageName } }
+
+    // Real host mobile internet & battery telemetry polled smoothly
+    var networkTelemetry by remember {
+        mutableStateOf(HostTelemetryHelper.readNetworkTelemetry(context))
+    }
+    var batteryTelemetry by remember {
+        mutableStateOf(HostTelemetryHelper.readBatteryTelemetry(context))
+    }
+    var brightness by remember(phone.id) { mutableFloatStateOf(1f) }
+    var isBrowserAppMode by remember(phone.id) { mutableStateOf(false) }
+
+    LaunchedEffect(context) {
+        while (true) {
+            networkTelemetry = HostTelemetryHelper.readNetworkTelemetry(context)
+            batteryTelemetry = HostTelemetryHelper.readBatteryTelemetry(context)
+            delay(10_000L)
+        }
+    }
+
+    val launchAsApp: (String) -> Unit = remember(onLaunchUrl) {
+        { url ->
+            isBrowserAppMode = true
+            onLaunchUrl(url)
+        }
+    }
+
+    val openBuiltIn: (VirtualAppId) -> Unit = remember(onSelectApp) {
+        { appId ->
+            if (appId == VirtualAppId.BROWSER) {
+                isBrowserAppMode = false
+            }
+            onSelectApp(appId)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -235,11 +270,13 @@ fun VirtualPhoneViewport(
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Android 14 Status Bar (respects real notch/status bar inset in full-screen mode)
+            // Android 14 Status Bar (real host internet & battery telemetry)
             VirtualStatusBar(
                 phone = phone,
                 brand = brand,
                 perf = perf,
+                networkTelemetry = networkTelemetry,
+                batteryTelemetry = batteryTelemetry,
                 isCompactMini = isCompactMini,
                 isFullScreen = isFullScreen
             )
@@ -257,8 +294,8 @@ fun VirtualPhoneViewport(
                         customCloudApps = customCloudApps,
                         hostAppMap = hostAppMap,
                         isCompactMini = isCompactMini,
-                        onOpenApp = onSelectApp,
-                        onLaunchUrl = onLaunchUrl,
+                        onOpenApp = openBuiltIn,
+                        onLaunchUrl = launchAsApp,
                         onPinAppToHome = onPinAppToHome
                     )
                     VirtualAppId.PLAY_STORE -> VirtualPlayStoreApp(
@@ -268,12 +305,14 @@ fun VirtualPhoneViewport(
                         isCompactMini = isCompactMini,
                         onInstall = onInstallPlayApp,
                         onUninstall = onUninstallPlayApp,
-                        onOpenAppUrl = onLaunchUrl
+                        onOpenAppUrl = launchAsApp
                     )
                     VirtualAppId.BROWSER -> VirtualBrowserApp(
                         phone = phone,
                         userAgent = template.userAgent,
                         isCompactMini = isCompactMini,
+                        appMode = isBrowserAppMode,
+                        onToggleAppMode = { isBrowserAppMode = !isBrowserAppMode },
                         onUrlCommitted = onLaunchUrl,
                         onUrlVisited = onBrowserUrlChanged,
                         onPinCurrentSite = { title, url ->
@@ -291,8 +330,8 @@ fun VirtualPhoneViewport(
                         hostApps = hostApps,
                         hostAppMap = hostAppMap,
                         isCompactMini = isCompactMini,
-                        onOpenBuiltIn = onSelectApp,
-                        onLaunchUrl = onLaunchUrl,
+                        onOpenBuiltIn = openBuiltIn,
+                        onLaunchUrl = launchAsApp,
                         onTransferHostApp = { hostApp ->
                             onInstallPlayApp(HostAppTransferHelper.toTransferItem(hostApp))
                         },
@@ -326,18 +365,27 @@ fun VirtualPhoneViewport(
                         hostAppMap = hostAppMap,
                         notesFlow = notesFlow,
                         isCompactMini = isCompactMini,
-                        onOpenNotes = { onSelectApp(VirtualAppId.NOTES) },
-                        onOpenApp = { app -> onLaunchUrl(app.url) }
+                        onOpenNotes = { openBuiltIn(VirtualAppId.NOTES) },
+                        onOpenApp = { app -> launchAsApp(app.url) }
                     )
-                    VirtualAppId.BOOST -> VirtualSystem14App(
+                    VirtualAppId.BOOST -> VirtualSettingsApp(
                         phone = phone,
                         brand = brand,
                         templateChipset = template.chipset,
                         perf = perf,
                         memoryTelemetry = memoryTelemetry,
+                        networkTelemetry = networkTelemetry,
+                        batteryTelemetry = batteryTelemetry,
+                        installedApps = installedPlayApps,
+                        hostAppMap = hostAppMap,
+                        brightness = brightness,
                         isCompactMini = isCompactMini,
+                        onBrightnessChange = { brightness = it },
                         onChangePerf = onChangePerf,
-                        onTurboBoost = onTurboBoost
+                        onTurboBoost = onTurboBoost,
+                        onOpenWallpaper = { openBuiltIn(VirtualAppId.WALLPAPER) },
+                        onUninstallApp = onUninstallPlayApp,
+                        onOpenApp = { app -> launchAsApp(app.url) }
                     )
                     VirtualAppId.WALLPAPER -> VirtualWallpaperApp(
                         phone = phone,
@@ -351,8 +399,8 @@ fun VirtualPhoneViewport(
                         installedApps = installedPlayApps,
                         hostAppMap = hostAppMap,
                         isCompactMini = isCompactMini,
-                        onOpenInCloudBrowser = onLaunchUrl,
-                        onBackHome = { onSelectApp(VirtualAppId.HOME) }
+                        onOpenInCloudBrowser = launchAsApp,
+                        onBackHome = { openBuiltIn(VirtualAppId.HOME) }
                     )
                 }
             }
@@ -365,11 +413,20 @@ fun VirtualPhoneViewport(
                 activeApp = activeApp,
                 onBack = {
                     if (activeApp != VirtualAppId.HOME) {
-                        onSelectApp(VirtualAppId.HOME)
+                        openBuiltIn(VirtualAppId.HOME)
                     }
                 },
-                onHome = { onSelectApp(VirtualAppId.HOME) },
-                onRecents = { onSelectApp(VirtualAppId.APPS) }
+                onHome = { openBuiltIn(VirtualAppId.HOME) },
+                onRecents = { openBuiltIn(VirtualAppId.APPS) }
+            )
+        }
+
+        // Working in-cloud display brightness dimmer controlled by Settings -> Display
+        if (brightness < 0.99f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = (1f - brightness).coerceIn(0f, 0.72f)))
             )
         }
     }
@@ -424,17 +481,12 @@ private fun VirtualStatusBar(
     phone: CloudPhoneEntity,
     brand: DeviceBrand,
     perf: PerformanceProfile,
+    networkTelemetry: HostNetworkTelemetry,
+    batteryTelemetry: HostBatteryTelemetry,
     isCompactMini: Boolean,
     isFullScreen: Boolean
 ) {
-    val context = LocalContext.current
     var clockText by remember { mutableStateOf("6:41") }
-    val batteryPct = remember(context) {
-        val intent = context.registerReceiver(null, IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        if (level >= 0 && scale > 0) (level * 100) / scale else 98
-    }
 
     LaunchedEffect(Unit) {
         val fmt = SimpleDateFormat("h:mm", Locale.getDefault())
@@ -485,34 +537,57 @@ private fun VirtualStatusBar(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!isCompactMini) {
                 Text(
-                    text = "${brand.displayName} ${perf.refreshRateHz}Hz",
+                    text = if (!networkTelemetry.isConnected) {
+                        "Offline"
+                    } else if (networkTelemetry.isWifi) {
+                        "${perf.refreshRateHz}Hz"
+                    } else if (networkTelemetry.isCellular) {
+                        "4G/5G • ${perf.refreshRateHz}Hz"
+                    } else {
+                        "${brand.displayName} ${perf.refreshRateHz}Hz"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = SkyAzure
+                    color = if (networkTelemetry.isConnected) SkyAzure else CoralRose
+                )
+            }
+            if (!networkTelemetry.isConnected) {
+                Icon(
+                    imageVector = Icons.Filled.SignalWifiOff,
+                    contentDescription = "No Internet",
+                    tint = CoralRose,
+                    modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
+                )
+            } else {
+                if (networkTelemetry.isWifi) {
+                    Icon(
+                        imageVector = Icons.Filled.Wifi,
+                        contentDescription = "Wi-Fi Connected",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.SignalCellularAlt,
+                    contentDescription = if (networkTelemetry.isCellular) "Mobile Data Connected" else "Signal Ready",
+                    tint = InfinixGreen,
+                    modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
                 )
             }
             Icon(
-                imageVector = Icons.Filled.Wifi,
-                contentDescription = null,
-                tint = CyberCyan,
-                modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
-            )
-            Icon(
-                imageVector = Icons.Filled.SignalCellularAlt,
-                contentDescription = null,
-                tint = InfinixGreen,
-                modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
-            )
-            Icon(
-                imageVector = Icons.Filled.BatteryFull,
-                contentDescription = null,
-                tint = Color.White,
+                imageVector = if (batteryTelemetry.isCharging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryFull,
+                contentDescription = if (batteryTelemetry.isCharging) "Charging" else "Battery",
+                tint = when {
+                    batteryTelemetry.isCharging -> InfinixGreen
+                    batteryTelemetry.percent <= 20 -> CoralRose
+                    else -> Color.White
+                },
                 modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
             )
             if (!isCompactMini) {
                 Text(
-                    text = "$batteryPct%",
+                    text = "${batteryTelemetry.percent}%",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White
+                    color = if (batteryTelemetry.isCharging) InfinixGreen else Color.White
                 )
             }
         }
@@ -1640,6 +1715,8 @@ private fun VirtualBrowserApp(
     phone: CloudPhoneEntity,
     userAgent: String,
     isCompactMini: Boolean,
+    appMode: Boolean,
+    onToggleAppMode: () -> Unit,
     onUrlCommitted: (String) -> Unit,
     onUrlVisited: (String) -> Unit,
     onPinCurrentSite: (String, String) -> Unit
@@ -1736,89 +1813,174 @@ private fun VirtualBrowserApp(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(ObsidianSurface)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = { if (webView.canGoBack()) webView.goBack() },
-                enabled = canGoBack,
-                modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
+        if (appMode) {
+            // Native-style minimal app header (hides browser URL bar chrome)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0A0F1C))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = if (canGoBack) Color.White else Color.Gray,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-            if (!isCompactMini) {
                 IconButton(
-                    onClick = { if (webView.canGoForward()) webView.goForward() },
-                    enabled = canGoForward,
-                    modifier = Modifier.size(38.dp)
+                    onClick = { if (webView.canGoBack()) webView.goBack() },
+                    enabled = canGoBack,
+                    modifier = Modifier.size(if (isCompactMini) 24.dp else 36.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Forward",
-                        tint = if (canGoForward) Color.White else Color.Gray,
-                        modifier = Modifier.size(14.dp)
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = if (canGoBack) Color.White else Color.Gray.copy(alpha = 0.5f),
+                        modifier = Modifier.size(if (isCompactMini) 13.dp else 16.dp)
+                    )
+                }
+                Text(
+                    text = currentTitle.ifBlank { "Cloud App" },
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = if (isCompactMini) 10.sp else 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp)
+                )
+                IconButton(
+                    onClick = { webView.reload() },
+                    modifier = Modifier.size(if (isCompactMini) 24.dp else 36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Reload",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(if (isCompactMini) 13.dp else 16.dp)
+                    )
+                }
+                if (!isCompactMini) {
+                    IconButton(
+                        onClick = onToggleAppMode,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = "Show address bar",
+                            tint = SkyAzure,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = { onPinCurrentSite(currentTitle.take(14), urlInput) },
+                    modifier = Modifier.size(if (isCompactMini) 24.dp else 36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = "Pin app to Home Screen",
+                        tint = RealmeAmber,
+                        modifier = Modifier.size(if (isCompactMini) 13.dp else 16.dp)
                     )
                 }
             }
-            Box(
+        } else {
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(if (isCompactMini) 24.dp else 34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ObsidianSurfaceVariant)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.CenterStart
+                    .fillMaxWidth()
+                    .background(ObsidianSurface)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                BasicTextField(
-                    value = urlInput,
-                    onValueChange = { urlInput = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color.White,
-                        fontSize = if (isCompactMini) 10.sp else 13.sp
-                    ),
-                    cursorBrush = SolidColor(CyberCyan),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(
-                        onGo = {
-                            val target = if (urlInput.startsWith("http")) urlInput else "https://$urlInput"
-                            webView.loadUrl(target)
-                            onUrlCommitted(target)
-                        }
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            IconButton(
-                onClick = { webView.reload() },
-                modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Reload",
-                    tint = CyberCyan,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-            IconButton(
-                onClick = { onPinCurrentSite(currentTitle.take(14), urlInput) },
-                modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PushPin,
-                    contentDescription = "Pin site to Home Screen",
-                    tint = RealmeAmber,
-                    modifier = Modifier.size(14.dp)
-                )
+                IconButton(
+                    onClick = { if (webView.canGoBack()) webView.goBack() },
+                    enabled = canGoBack,
+                    modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = if (canGoBack) Color.White else Color.Gray,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                if (!isCompactMini) {
+                    IconButton(
+                        onClick = { if (webView.canGoForward()) webView.goForward() },
+                        enabled = canGoForward,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Forward",
+                            tint = if (canGoForward) Color.White else Color.Gray,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(if (isCompactMini) 24.dp else 34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ObsidianSurfaceVariant)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    BasicTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = Color.White,
+                            fontSize = if (isCompactMini) 10.sp else 13.sp
+                        ),
+                        cursorBrush = SolidColor(CyberCyan),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(
+                            onGo = {
+                                val target = if (urlInput.startsWith("http")) urlInput else "https://$urlInput"
+                                webView.loadUrl(target)
+                                onUrlCommitted(target)
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                IconButton(
+                    onClick = { webView.reload() },
+                    modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Reload",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                if (!isCompactMini) {
+                    IconButton(
+                        onClick = onToggleAppMode,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CenterFocusStrong,
+                            contentDescription = "Full-screen app view",
+                            tint = InfinixGreen,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = { onPinCurrentSite(currentTitle.take(14), urlInput) },
+                    modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = "Pin site to Home Screen",
+                        tint = RealmeAmber,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
 
@@ -2274,156 +2436,6 @@ private fun VirtualCalculatorApp(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VirtualSystem14App(
-    phone: CloudPhoneEntity,
-    brand: DeviceBrand,
-    templateChipset: String,
-    perf: PerformanceProfile,
-    memoryTelemetry: HostMemoryTelemetry,
-    isCompactMini: Boolean,
-    onChangePerf: (PerformanceProfile) -> Unit,
-    onTurboBoost: () -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(if (isCompactMini) 8.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Surface(
-                color = ObsidianSurface,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, brand.accentColor.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = InfinixGreen, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "About Phone • ${brand.osSkin}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = brand.accentColor
-                        )
-                    }
-                    Text(
-                        text = "${phone.modelName} (${phone.androidVersion})",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Build: ${brand.buildId}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CyberCyan
-                    )
-                    Text(
-                        text = "$templateChipset • ${phone.ramGb}GB+8GB • ${phone.storageGb}GB",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.LightGray
-                    )
-                    Text(
-                        text = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled)
-                            "Mirror Sync Active ✓ Linked copies follow actions"
-                        else
-                            "State Auto-Saved ✓ Resumes here on reopen",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinixGreen
-                    )
-                }
-            }
-        }
-
-        item {
-            Surface(
-                color = ObsidianSurfaceVariant,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Memory, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Host RAM Engine", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        }
-                        Text(
-                            text = "${memoryTelemetry.availableRamMb}MB free",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = CyberCyan
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { memoryTelemetry.usedPercent / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = brand.accentColor,
-                        trackColor = ObsidianBg
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = onTurboBoost,
-                        colors = ButtonDefaults.buttonColors(containerColor = brand.accentColor),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("turbo_boost_button")
-                    ) {
-                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = ObsidianBg)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Smooth 120Hz Turbo Boost", color = ObsidianBg, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        item {
-            Text(
-                text = "Display Refresh Rate",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(PerformanceProfile.entries) { option ->
-                    val selected = option == perf
-                    Surface(
-                        color = if (selected) brand.accentColor else ObsidianSurface,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onChangePerf(option) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Speed,
-                                contentDescription = null,
-                                tint = if (selected) ObsidianBg else brand.accentColor,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = option.label,
-                                color = if (selected) ObsidianBg else Color.White,
-                                style = MaterialTheme.typography.labelMedium
-                            )
                         }
                     }
                 }
