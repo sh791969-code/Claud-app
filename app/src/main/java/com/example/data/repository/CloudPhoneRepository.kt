@@ -1,21 +1,16 @@
 package com.example.data.repository
 
 import com.example.data.local.CloudNoteDao
-import com.example.data.local.CloudOtpDao
 import com.example.data.local.CloudPhoneDao
 import com.example.data.local.CustomCloudAppDao
 import com.example.data.local.InstalledVirtualAppDao
 import com.example.data.local.WorkspacePrefs
 import com.example.data.model.CloudNoteEntity
-import com.example.data.model.CloudOtpMessageEntity
 import com.example.data.model.CloudPhoneEntity
-import com.example.data.model.CountryCatalog
-import com.example.data.model.CountryProfile
 import com.example.data.model.CustomCloudAppEntity
 import com.example.data.model.DeviceCatalog
 import com.example.data.model.DeviceTemplate
 import com.example.data.model.InstalledVirtualAppEntity
-import com.example.data.model.NumberRangeOption
 import com.example.data.model.PerformanceProfile
 import com.example.data.model.PlayStoreCatalogItem
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +21,6 @@ class CloudPhoneRepository(
     private val noteDao: CloudNoteDao,
     private val appDao: CustomCloudAppDao,
     private val installedAppDao: InstalledVirtualAppDao? = null,
-    private val otpDao: CloudOtpDao? = null,
     private val workspacePrefs: WorkspacePrefs? = null
 ) {
     val allPhones: Flow<List<CloudPhoneEntity>> = phoneDao.observeAllPhones()
@@ -42,18 +36,11 @@ class CloudPhoneRepository(
     fun observeInstalledApps(phoneId: Long): Flow<List<InstalledVirtualAppEntity>> =
         installedAppDao?.observeForPhone(phoneId) ?: flowOf(emptyList())
 
-    fun observeOtpMessages(phoneId: Long): Flow<List<CloudOtpMessageEntity>> =
-        otpDao?.observeForPhone(phoneId) ?: flowOf(emptyList())
-
     suspend fun ensureSeeded() {
         val alreadySeeded = workspacePrefs?.hasSeededInitial == true
         if (!alreadySeeded && phoneDao.getCount() == 0) {
             val infinix = DeviceCatalog.findById("infinix_gt20_pro")
             val realme = DeviceCatalog.findById("realme_gt6t")
-            val bd = CountryCatalog.findByCode("BD")
-            val bdRange = bd.ranges.first()
-            val us = CountryCatalog.findByCode("US")
-            val usRange = us.ranges.first()
             val now = System.currentTimeMillis()
             val insertedIds = phoneDao.insertAll(
                 listOf(
@@ -72,12 +59,6 @@ class CloudPhoneRepository(
                         miniX = 16f,
                         miniY = 16f,
                         wallpaperKey = infinix.brand.defaultWallpaperKey,
-                        countryCode = bd.code,
-                        countryName = bd.name,
-                        countryFlag = bd.flag,
-                        dialCode = bd.dialCode,
-                        numberRange = bdRange.label,
-                        phoneNumber = CountryCatalog.generatePhoneNumber(bd, bdRange),
                         createdAt = now
                     ),
                     CloudPhoneEntity(
@@ -95,12 +76,6 @@ class CloudPhoneRepository(
                         miniX = 212f,
                         miniY = 16f,
                         wallpaperKey = realme.brand.defaultWallpaperKey,
-                        countryCode = us.code,
-                        countryName = us.name,
-                        countryFlag = us.flag,
-                        dialCode = us.dialCode,
-                        numberRange = usRange.label,
-                        phoneNumber = CountryCatalog.generatePhoneNumber(us, usRange),
                         createdAt = now - 1000L
                     )
                 )
@@ -174,9 +149,6 @@ class CloudPhoneRepository(
             phoneDao.setSyncGroup(source.id, groupId)
         }
 
-        val country = CountryCatalog.findByCode(source.countryCode)
-        val range = CountryCatalog.findRange(country, source.numberRange)
-
         val existingTotal = phoneDao.getCount()
         var currentMiniCount = phoneDao.getOpenMiniDesktopCount()
         val now = System.currentTimeMillis()
@@ -198,12 +170,6 @@ class CloudPhoneRepository(
                 clonedFromPhoneId = source.id,
                 syncGroupId = if (enableMirrorSync) groupId else null,
                 isMirrorSyncEnabled = enableMirrorSync,
-                countryCode = country.code,
-                countryName = country.name,
-                countryFlag = country.flag,
-                dialCode = country.dialCode,
-                numberRange = range.label,
-                phoneNumber = CountryCatalog.generatePhoneNumber(country, range),
                 createdAt = now + idx
             )
         }
@@ -212,7 +178,6 @@ class CloudPhoneRepository(
 
         val sourceApps = installedAppDao?.getForPhoneOnce(source.id).orEmpty()
         val sourceNotes = noteDao.getNotesForPhoneOnce(source.id)
-        val sourceOtps = otpDao?.getForPhoneOnce(source.id).orEmpty()
 
         insertedIds.forEach { cloneId ->
             if (sourceApps.isNotEmpty()) {
@@ -223,11 +188,6 @@ class CloudPhoneRepository(
             if (sourceNotes.isNotEmpty()) {
                 noteDao.insertAll(
                     sourceNotes.map { note -> note.copy(id = 0, phoneId = cloneId) }
-                )
-            }
-            if (sourceOtps.isNotEmpty()) {
-                otpDao?.insertAll(
-                    sourceOtps.map { otp -> otp.copy(id = 0, phoneId = cloneId) }
                 )
             }
         }
@@ -253,121 +213,6 @@ class CloudPhoneRepository(
         }
         val groupIds = phoneDao.getSyncedGroupPhones(groupId).map { it.id }
         return if (groupIds.contains(phoneId)) groupIds else (groupIds + phoneId)
-    }
-
-    suspend fun updateCountryAndRange(
-        phoneId: Long,
-        country: CountryProfile,
-        range: NumberRangeOption
-    ): String {
-        val primaryNumber = CountryCatalog.generatePhoneNumber(country, range)
-        val phone = phoneDao.getPhoneById(phoneId)
-        val groupId = phone?.syncGroupId
-        if (phone != null && phone.isMirrorSyncEnabled && !groupId.isNullOrBlank()) {
-            phoneDao.updateCountryRegionForSyncGroup(
-                groupId = groupId,
-                countryCode = country.code,
-                countryName = country.name,
-                countryFlag = country.flag,
-                dialCode = country.dialCode,
-                numberRange = range.label
-            )
-            val synced = phoneDao.getSyncedGroupPhones(groupId)
-            synced.forEach { target ->
-                val num = if (target.id == phoneId) primaryNumber else CountryCatalog.generatePhoneNumber(country, range)
-                phoneDao.updateCountryAndNumber(
-                    phoneId = target.id,
-                    countryCode = country.code,
-                    countryName = country.name,
-                    countryFlag = country.flag,
-                    dialCode = country.dialCode,
-                    numberRange = range.label,
-                    phoneNumber = num
-                )
-            }
-        } else {
-            phoneDao.updateCountryAndNumber(
-                phoneId = phoneId,
-                countryCode = country.code,
-                countryName = country.name,
-                countryFlag = country.flag,
-                dialCode = country.dialCode,
-                numberRange = range.label,
-                phoneNumber = primaryNumber
-            )
-        }
-        return primaryNumber
-    }
-
-    suspend fun regeneratePhoneNumber(phoneId: Long): String? {
-        val phone = phoneDao.getPhoneById(phoneId) ?: return null
-        val country = CountryCatalog.findByCode(phone.countryCode)
-        val range = CountryCatalog.findRange(country, phone.numberRange)
-        val newNumber = CountryCatalog.generatePhoneNumber(country, range)
-        phoneDao.updateCountryAndNumber(
-            phoneId = phoneId,
-            countryCode = country.code,
-            countryName = country.name,
-            countryFlag = country.flag,
-            dialCode = country.dialCode,
-            numberRange = range.label,
-            phoneNumber = newNumber
-        )
-        return newNumber
-    }
-
-    suspend fun sendAccountOtp(
-        phoneId: Long,
-        accountName: String,
-        serviceName: String
-    ): String? {
-        val phone = phoneDao.getPhoneById(phoneId) ?: return null
-        val country = CountryCatalog.findByCode(phone.countryCode)
-        val cleanAccount = accountName.trim().ifBlank {
-            "${phone.name.lowercase().replace(" ", "")}@cloud.local"
-        }
-        val cleanService = serviceName.trim().ifBlank { "Cloud Account" }
-        val otpCode = CountryCatalog.generateOtpCode()
-
-        phoneDao.updateAccountStatus(phoneId, cleanAccount, false)
-
-        val messageBody = "[$cleanService] Your verification OTP for ${country.flag} ${phone.phoneNumber} ($cleanAccount) is $otpCode. Valid for 10 mins."
-        val targets = resolveSyncedTargetIds(phoneId)
-        targets.forEach { targetId ->
-            val targetPhone = phoneDao.getPhoneById(targetId) ?: phone
-            otpDao?.insert(
-                CloudOtpMessageEntity(
-                    phoneId = targetId,
-                    sender = "$cleanService Verify",
-                    serviceName = cleanService,
-                    otpCode = otpCode,
-                    messageBody = messageBody,
-                    countryFlag = country.flag,
-                    countryName = country.name,
-                    recipientNumber = targetPhone.phoneNumber,
-                    isVerified = false
-                )
-            )
-        }
-        return otpCode
-    }
-
-    suspend fun verifyAccountOtp(phoneId: Long, otpInput: String): Boolean {
-        val cleanOtp = otpInput.trim()
-        if (cleanOtp.length < 4) return false
-        val dao = otpDao ?: return false
-        val phone = phoneDao.getPhoneById(phoneId) ?: return false
-        val matches = dao.getForPhoneOnce(phoneId).any { it.otpCode == cleanOtp }
-        if (!matches) return false
-
-        val targets = resolveSyncedTargetIds(phoneId)
-        targets.forEach { targetId ->
-            dao.markOtpVerified(targetId, cleanOtp)
-            val target = phoneDao.getPhoneById(targetId) ?: phone
-            val handle = target.accountName.ifBlank { phone.accountName.ifBlank { target.phoneNumber } }
-            phoneDao.updateAccountStatus(targetId, handle, true)
-        }
-        return true
     }
 
     suspend fun installPlayStoreApp(phoneId: Long, item: PlayStoreCatalogItem) {
@@ -403,9 +248,7 @@ class CloudPhoneRepository(
         namePrefix: String,
         ramGb: Int,
         performanceMode: PerformanceProfile,
-        openInMiniDesktop: Boolean,
-        country: CountryProfile = CountryCatalog.defaultCountry(),
-        numberRange: NumberRangeOption = country.ranges.first()
+        openInMiniDesktop: Boolean
     ): List<Long> {
         val clampedCount = batchCount.coerceIn(
             DeviceCatalog.MIN_BATCH_COUNT,
@@ -439,12 +282,6 @@ class CloudPhoneRepository(
                 miniX = 18f + (offsetIndex * 28f),
                 miniY = 18f + (offsetIndex * 36f),
                 wallpaperKey = template.brand.defaultWallpaperKey,
-                countryCode = country.code,
-                countryName = country.name,
-                countryFlag = country.flag,
-                dialCode = country.dialCode,
-                numberRange = numberRange.label,
-                phoneNumber = CountryCatalog.generatePhoneNumber(country, numberRange),
                 createdAt = now + idx
             )
         }
@@ -535,7 +372,6 @@ class CloudPhoneRepository(
     suspend fun deletePhone(phoneId: Long) {
         noteDao.deleteNotesForPhone(phoneId)
         installedAppDao?.deleteAllForPhone(phoneId)
-        otpDao?.deleteAllForPhone(phoneId)
         phoneDao.deleteById(phoneId)
     }
 

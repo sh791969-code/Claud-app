@@ -51,12 +51,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -65,7 +63,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -86,7 +83,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,35 +99,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.model.AppAccessMode
-import com.example.data.model.AppConfigDoc
 import com.example.data.model.CloudPhoneEntity
-import com.example.data.model.DeviceKeyDoc
-import com.example.data.model.KeyApprovalStatus
 import com.example.data.model.VirtualAppId
-import com.example.data.repository.SecurityControlRepository
 import com.example.service.FloatingMiniPhoneService
 import com.example.ui.CloudPhoneViewModel
 import com.example.ui.MainTab
-import com.example.ui.SecurityControlViewModel
-import com.example.ui.SecurityUiState
-import com.example.ui.auth.authStateFlow
-import com.example.ui.auth.signOutWithCleanup
 import com.example.ui.components.CopyCloudPhoneDialog
-import com.example.ui.screens.AdminControlScreen
-import com.example.ui.screens.AppLockedScreen
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CloudAppsHubScreen
 import com.example.ui.screens.CreateCloudPhonesSheet
 import com.example.ui.screens.FleetDashboardScreen
 import com.example.ui.screens.FullVirtualPhoneScreen
-import com.example.ui.screens.KeyApprovalLockScreen
 import com.example.ui.screens.MiniDesktopScreen
 import com.example.ui.theme.AuroraPurple
 import com.example.ui.theme.CloudPhoneTheme
@@ -143,11 +121,7 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
 import com.example.ui.theme.SkyAzure
-import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
-import com.example.util.DeviceKeyManager
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -162,8 +136,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CloudPhoneTheme {
-                SecurityGatedEntry(
-                    cloudPhoneViewModel = viewModel,
+                CloudPhoneAppRoot(
+                    viewModel = viewModel,
                     isInPipMode = isInPipMode.value,
                     onEnterPipMode = { enterMobilePipMode() }
                 )
@@ -199,202 +173,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun SecurityGatedEntry(
-    cloudPhoneViewModel: CloudPhoneViewModel,
-    isInPipMode: Boolean,
-    onEnterPipMode: () -> Boolean
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
-
-    var showDeveloperBanner by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        showDeveloperBanner = true
-        delay(5000L)
-        showDeveloperBanner = false
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        val user = currentUser
-        if (user == null) {
-            LaunchedEffect(Unit) {
-                FloatingMiniPhoneService.stop(context)
-            }
-            AuthScreen(onAuthSuccess = {})
-        } else {
-            key(user.uid) {
-                val deviceKey = remember(context) { DeviceKeyManager.getOrCreateDeviceKey(context) }
-                val deviceModel = remember { DeviceKeyManager.getDeviceModelLabel() }
-                val displayName = remember(user) {
-                    user.displayName?.takeIf { it.isNotBlank() }
-                        ?: user.email?.substringBefore("@")
-                        ?: "Cloud User"
-                }
-
-                val securityViewModel: SecurityControlViewModel = viewModel(
-                    key = user.uid,
-                    factory = viewModelFactory {
-                        initializer {
-                            val app = checkNotNull(
-                                this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
-                            )
-                            SecurityControlViewModel(
-                                repository = SecurityControlRepository(app),
-                                currentUserId = user.uid,
-                                userEmail = user.email.orEmpty(),
-                                userEmailVerified = user.isEmailVerified,
-                                userName = displayName,
-                                deviceKey = deviceKey,
-                                deviceModel = deviceModel
-                            )
-                        }
-                    }
-                )
-
-                val isAdmin by securityViewModel.isAdmin.collectAsStateWithLifecycle()
-                val appConfigState by securityViewModel.appConfigState.collectAsStateWithLifecycle()
-                val myDeviceKeyState by securityViewModel.myDeviceKeyState.collectAsStateWithLifecycle()
-                val allDeviceKeysState by securityViewModel.allDeviceKeysState.collectAsStateWithLifecycle()
-
-                val appConfig = (appConfigState as? SecurityUiState.Success)?.data
-                val myKeyDoc = (myDeviceKeyState as? SecurityUiState.Success)?.data
-                val allKeys = (allDeviceKeysState as? SecurityUiState.Success)?.data ?: emptyList()
-
-                val performSignOut: () -> Unit = {
-                    FloatingMiniPhoneService.stop(context)
-                    signOutWithCleanup(credentialManager, scope)
-                }
-
-                when {
-                    !isAdmin && (appConfigState is SecurityUiState.Loading || myDeviceKeyState is SecurityUiState.Loading) -> {
-                        LaunchedEffect(Unit) { FloatingMiniPhoneService.stop(context) }
-                        SecurityVerificationLoadingScreen()
-                    }
-
-                    !isAdmin && (appConfigState is SecurityUiState.Error || myDeviceKeyState is SecurityUiState.Error) -> {
-                        LaunchedEffect(Unit) { FloatingMiniPhoneService.stop(context) }
-                        KeyApprovalLockScreen(
-                            deviceKey = deviceKey,
-                            keyStatus = KeyApprovalStatus.PENDING,
-                            userName = displayName,
-                            userEmail = user.email.orEmpty(),
-                            deviceModel = deviceModel,
-                            telegramUsername = appConfig?.resolvedTelegram() ?: "shakib_Ahmed_007",
-                            onRefreshStatus = { securityViewModel.refreshMyKeyRegistration() },
-                            onSignOut = performSignOut
-                        )
-                    }
-
-                    !isAdmin && appConfig != null && appConfig.resolvedMode() != AppAccessMode.ACTIVE -> {
-                        LaunchedEffect(appConfig.mode) { FloatingMiniPhoneService.stop(context) }
-                        AppLockedScreen(
-                            appConfig = appConfig,
-                            userEmail = user.email.orEmpty(),
-                            onSignOut = performSignOut
-                        )
-                    }
-
-                    !isAdmin && myKeyDoc?.resolvedStatus() != KeyApprovalStatus.APPROVED -> {
-                        LaunchedEffect(myKeyDoc?.status) { FloatingMiniPhoneService.stop(context) }
-                        KeyApprovalLockScreen(
-                            deviceKey = deviceKey,
-                            keyStatus = myKeyDoc?.resolvedStatus() ?: KeyApprovalStatus.PENDING,
-                            userName = displayName,
-                            userEmail = user.email.orEmpty(),
-                            deviceModel = deviceModel,
-                            telegramUsername = appConfig?.resolvedTelegram() ?: "shakib_Ahmed_007",
-                            onRefreshStatus = { securityViewModel.refreshMyKeyRegistration() },
-                            onSignOut = performSignOut
-                        )
-                    }
-
-                    else -> {
-                        CloudPhoneAppRoot(
-                            viewModel = cloudPhoneViewModel,
-                            securityViewModel = securityViewModel,
-                            isAdmin = isAdmin,
-                            adminEmail = user.email.orEmpty(),
-                            deviceKey = deviceKey,
-                            appConfig = appConfig ?: AppConfigDoc(),
-                            allDeviceKeys = allKeys,
-                            isInPipMode = isInPipMode,
-                            onEnterPipMode = onEnterPipMode,
-                            onSignOut = performSignOut
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5-second Dynamic Developer Banner at Bottom on Launch
-        if (!isInPipMode) {
-            AnimatedVisibility(
-                visible = showDeveloperBanner,
-                enter = slideInVertically(
-                    initialOffsetY = { it },
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ) + fadeIn(),
-                exit = slideOutVertically(
-                    targetOffsetY = { it }
-                ) + fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                DeveloperDynamicBanner(
-                    onTelegramClick = {
-                        DeviceKeyManager.openTelegramInbox(
-                            context = context,
-                            telegramUsername = "shakib_Ahmed_007"
-                        )
-                    },
-                    onDismiss = { showDeveloperBanner = false }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SecurityVerificationLoadingScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = CyberCyan)
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "Verifying Security & Access Key...",
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
 fun CloudPhoneAppRoot(
     viewModel: CloudPhoneViewModel,
-    securityViewModel: SecurityControlViewModel,
-    isAdmin: Boolean,
-    adminEmail: String,
-    deviceKey: String,
-    appConfig: AppConfigDoc,
-    allDeviceKeys: List<DeviceKeyDoc>,
     isInPipMode: Boolean,
-    onEnterPipMode: () -> Boolean,
-    onSignOut: () -> Unit
+    onEnterPipMode: () -> Boolean
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -413,11 +195,12 @@ fun CloudPhoneAppRoot(
     var copyTargetPhone by remember { mutableStateOf<CloudPhoneEntity?>(null) }
     var pendingOverlayPhoneId by remember { mutableStateOf<Long?>(null) }
     var showOverlayPermissionDialog by remember { mutableStateOf(false) }
+    var showDeveloperBanner by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isAdmin, selectedTab) {
-        if (!isAdmin && selectedTab == MainTab.ADMIN) {
-            viewModel.selectTab(MainTab.FLEET)
-        }
+    LaunchedEffect(Unit) {
+        showDeveloperBanner = true
+        delay(5000L)
+        showDeveloperBanner = false
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -476,12 +259,6 @@ fun CloudPhoneAppRoot(
         }
     }
 
-    LaunchedEffect(Unit) {
-        securityViewModel.events.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
-        }
-    }
-
     if (selectedTab != MainTab.FLEET && fullScreenPhoneId == null) {
         BackHandler {
             viewModel.selectTab(MainTab.FLEET)
@@ -505,7 +282,6 @@ fun CloudPhoneAppRoot(
                 hostApps = hostApps,
                 memoryTelemetry = memoryTelemetry,
                 notesFlow = viewModel.observeNotes(pipPhone.id),
-                otpMessagesFlow = viewModel.observeOtpMessages(pipPhone.id),
                 isCompactMini = true,
                 onSelectApp = { app -> viewModel.launchVirtualApp(pipPhone.id, app) },
                 onLaunchUrl = { url -> viewModel.launchUrlInPhone(pipPhone.id, url) },
@@ -517,22 +293,13 @@ fun CloudPhoneAppRoot(
                 onUpdateWallpaper = { key, uri -> viewModel.updateWallpaper(pipPhone.id, key, uri) },
                 onAddNote = { title, body -> viewModel.addNote(pipPhone.id, title, body) },
                 onDeleteNote = viewModel::deleteNote,
-                onPinAppToHome = { _, _, _ -> },
-                onChangeCountryAndRange = { c, r -> viewModel.updateCountryAndRange(pipPhone.id, c, r) },
-                onRegenerateNumber = { viewModel.regenerateNumber(pipPhone.id) },
-                onSendAccountOtp = { acct, svc -> viewModel.sendAccountOtp(pipPhone.id, acct, svc) },
-                onVerifyAccountOtp = { otp -> viewModel.verifyAccountOtp(pipPhone.id, otp) }
+                onPinAppToHome = { _, _, _ -> }
             )
             return
         }
     }
 
-    val visibleTabs = remember(isAdmin) {
-        if (isAdmin) MainTab.entries else MainTab.entries.filter { it != MainTab.ADMIN }
-    }
-    val pendingKeysCount = remember(allDeviceKeys) {
-        allDeviceKeys.count { it.resolvedStatus() == KeyApprovalStatus.PENDING }
-    }
+    val visibleTabs = MainTab.entries
 
     Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -554,8 +321,7 @@ fun CloudPhoneAppRoot(
                                     TabIcon(
                                         tab = tab,
                                         selected = selected,
-                                        miniCount = miniPhones.size,
-                                        pendingKeysCount = pendingKeysCount
+                                        miniCount = miniPhones.size
                                     )
                                 },
                                 label = { Text(tabLabel(tab), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
@@ -603,8 +369,7 @@ fun CloudPhoneAppRoot(
                                             TabIcon(
                                                 tab = tab,
                                                 selected = selected,
-                                                miniCount = miniPhones.size,
-                                                pendingKeysCount = pendingKeysCount
+                                                miniCount = miniPhones.size
                                             )
                                         },
                                         label = { Text(tabLabel(tab), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
@@ -647,11 +412,7 @@ fun CloudPhoneAppRoot(
                                         openAsMiniDesktop = true
                                     )
                                 },
-                                onDeletePhone = viewModel::deletePhone,
-                                isAdmin = isAdmin,
-                                deviceKey = deviceKey,
-                                onOpenAdminPanel = { viewModel.selectTab(MainTab.ADMIN) },
-                                onSignOut = onSignOut
+                                onDeletePhone = viewModel::deletePhone
                             )
 
                             MainTab.MINI_DESKTOP -> MiniDesktopScreen(
@@ -663,7 +424,6 @@ fun CloudPhoneAppRoot(
                                 memoryTelemetry = memoryTelemetry,
                                 observeNotes = viewModel::observeNotes,
                                 observeInstalledApps = viewModel::observeInstalledApps,
-                                observeOtpMessages = viewModel::observeOtpMessages,
                                 onFocusWindow = viewModel::focusMiniWindow,
                                 onOpenMiniWindow = { id -> viewModel.openInMiniDesktop(id, switchTab = false) },
                                 onCloseMiniWindow = viewModel::closeMiniDesktop,
@@ -684,10 +444,6 @@ fun CloudPhoneAppRoot(
                                 onUpdateWallpaper = viewModel::updateWallpaper,
                                 onAddNote = viewModel::addNote,
                                 onDeleteNote = viewModel::deleteNote,
-                                onChangeCountryAndRange = viewModel::updateCountryAndRange,
-                                onRegenerateNumber = viewModel::regenerateNumber,
-                                onSendAccountOtp = viewModel::sendAccountOtp,
-                                onVerifyAccountOtp = viewModel::verifyAccountOtp,
                                 onPinToHomeScreen = { phone, appId, label, url ->
                                     viewModel.pinToHomeScreen(
                                         context = context,
@@ -719,19 +475,6 @@ fun CloudPhoneAppRoot(
                                     )
                                 }
                             )
-
-                            MainTab.ADMIN -> if (isAdmin) {
-                                AdminControlScreen(
-                                    adminEmail = adminEmail,
-                                    appConfig = appConfig,
-                                    deviceKeys = allDeviceKeys,
-                                    onUpdateAppConfig = securityViewModel::updateAppConfig,
-                                    onApproveKey = securityViewModel::approveKey,
-                                    onRevokeKey = securityViewModel::revokeKey,
-                                    onDeleteKey = securityViewModel::deleteKey,
-                                    onSignOut = onSignOut
-                                )
-                            }
                         }
                     }
                 }
@@ -752,7 +495,6 @@ fun CloudPhoneAppRoot(
                     hostApps = hostApps,
                     memoryTelemetry = memoryTelemetry,
                     notesFlow = viewModel.observeNotes(phone.id),
-                    otpMessagesFlow = viewModel.observeOtpMessages(phone.id),
                     onBackToFleet = viewModel::exitFullScreen,
                     onMinimizeToMiniDesktop = { viewModel.minimizeToMiniDesktop(phone.id) },
                     onFloatOutsideApp = { triggerFloatOutsideApp(phone.id) },
@@ -777,11 +519,7 @@ fun CloudPhoneAppRoot(
                     onTurboBoost = { viewModel.runTurboBoost(phone.name) },
                     onUpdateWallpaper = { key, uri -> viewModel.updateWallpaper(phone.id, key, uri) },
                     onAddNote = { title, body -> viewModel.addNote(phone.id, title, body) },
-                    onDeleteNote = viewModel::deleteNote,
-                    onChangeCountryAndRange = { c, r -> viewModel.updateCountryAndRange(phone.id, c, r) },
-                    onRegenerateNumber = { viewModel.regenerateNumber(phone.id) },
-                    onSendAccountOtp = { acct, svc -> viewModel.sendAccountOtp(phone.id, acct, svc) },
-                    onVerifyAccountOtp = { otp -> viewModel.verifyAccountOtp(phone.id, otp) }
+                    onDeleteNote = viewModel::deleteNote
                 )
             }
         }
@@ -861,6 +599,51 @@ fun CloudPhoneAppRoot(
                 }
             )
         }
+
+        // 5-second Dynamic Developer Banner at Bottom on Launch
+        if (!isInPipMode) {
+            AnimatedVisibility(
+                visible = showDeveloperBanner,
+                enter = slideInVertically(
+                    initialOffsetY = { it },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(),
+                exit = slideOutVertically(
+                    targetOffsetY = { it }
+                ) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                DeveloperDynamicBanner(
+                    onTelegramClick = {
+                        openTelegramProfile(context, "shakib_Ahmed_007")
+                    },
+                    onDismiss = { showDeveloperBanner = false }
+                )
+            }
+        }
+    }
+}
+
+private fun openTelegramProfile(context: android.content.Context, username: String) {
+    val cleanHandle = username.trim().removePrefix("@")
+    val tgIntent = Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=$cleanHandle")).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val launched = runCatching {
+        context.startActivity(tgIntent)
+        true
+    }.getOrDefault(false)
+    if (!launched) {
+        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/$cleanHandle")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(webIntent) }
     }
 }
 
@@ -982,8 +765,7 @@ private fun DeveloperDynamicBanner(
 private fun TabIcon(
     tab: MainTab,
     selected: Boolean,
-    miniCount: Int,
-    pendingKeysCount: Int = 0
+    miniCount: Int
 ) {
     when (tab) {
         MainTab.FLEET -> Icon(
@@ -1008,20 +790,6 @@ private fun TabIcon(
             imageVector = if (selected) Icons.Filled.Apps else Icons.Outlined.Apps,
             contentDescription = stringResource(R.string.nav_apps)
         )
-        MainTab.ADMIN -> BadgedBox(
-            badge = {
-                if (pendingKeysCount > 0) {
-                    Badge(containerColor = SolarGold, contentColor = ObsidianBg) {
-                        Text("$pendingKeysCount")
-                    }
-                }
-            }
-        ) {
-            Icon(
-                imageVector = if (selected) Icons.Filled.AdminPanelSettings else Icons.Outlined.AdminPanelSettings,
-                contentDescription = stringResource(R.string.nav_admin)
-            )
-        }
     }
 }
 
@@ -1029,7 +797,6 @@ private fun tabAccentColor(tab: MainTab): Color = when (tab) {
     MainTab.FLEET -> SkyAzure
     MainTab.MINI_DESKTOP -> EmeraldMint
     MainTab.CLOUD_APPS -> NeonPink
-    MainTab.ADMIN -> SolarGold
 }
 
 @Composable
@@ -1037,5 +804,4 @@ private fun tabLabel(tab: MainTab): String = when (tab) {
     MainTab.FLEET -> stringResource(R.string.nav_fleet)
     MainTab.MINI_DESKTOP -> stringResource(R.string.nav_mini_desktop)
     MainTab.CLOUD_APPS -> stringResource(R.string.nav_apps)
-    MainTab.ADMIN -> stringResource(R.string.nav_admin)
 }

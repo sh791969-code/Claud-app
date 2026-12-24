@@ -89,25 +89,18 @@ fun CopyCloudPhoneDialog(
                     border = BorderStroke(1.dp, brand.accentColor.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(text = sourcePhone.countryFlag, fontSize = 22.sp)
-                        Column {
-                            Text(
-                                text = "${sourcePhone.name} (${sourcePhone.modelName})",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${sourcePhone.countryName} • Range ${sourcePhone.numberRange} • ${sourcePhone.phoneNumber}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = brand.accentColor
-                            )
-                        }
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "${sourcePhone.name} (${sourcePhone.modelName})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${sourcePhone.osSkin} • ${sourcePhone.androidVersion} • ${sourcePhone.ramGb}GB RAM",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = brand.accentColor
+                        )
                     }
                 }
 

@@ -166,7 +166,7 @@ fun CloudAppsHubScreen(
                                         .clickable { selectedPhoneId = phone.id }
                                 ) {
                                     Text(
-                                        text = "${phone.countryFlag} ${phone.name} (${brand.displayName})",
+                                        text = "${phone.name} (${brand.displayName})",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = if (selected) brand.accentColor else Color.White,
                                         fontWeight = FontWeight.SemiBold,

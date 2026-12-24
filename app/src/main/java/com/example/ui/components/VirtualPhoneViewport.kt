@@ -59,7 +59,6 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Email
@@ -67,24 +66,19 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shop
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,14 +108,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,15 +122,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.CloudNoteEntity
-import com.example.data.model.CloudOtpMessageEntity
 import com.example.data.model.CloudPhoneEntity
-import com.example.data.model.CountryCatalog
-import com.example.data.model.CountryProfile
 import com.example.data.model.CustomCloudAppEntity
 import com.example.data.model.DeviceBrand
 import com.example.data.model.DeviceCatalog
 import com.example.data.model.InstalledVirtualAppEntity
-import com.example.data.model.NumberRangeOption
 import com.example.data.model.PerformanceProfile
 import com.example.data.model.PlayStoreCatalogItem
 import com.example.data.model.VirtualAppId
@@ -185,7 +172,6 @@ fun VirtualPhoneViewport(
     hostApps: List<InstalledHostApp>,
     memoryTelemetry: HostMemoryTelemetry,
     notesFlow: Flow<List<CloudNoteEntity>>,
-    otpMessagesFlow: Flow<List<CloudOtpMessageEntity>> = flowOf(emptyList()),
     isCompactMini: Boolean,
     onSelectApp: (VirtualAppId) -> Unit,
     onLaunchUrl: (String) -> Unit,
@@ -198,19 +184,13 @@ fun VirtualPhoneViewport(
     onAddNote: (String, String) -> Unit,
     onDeleteNote: (Long) -> Unit,
     onPinAppToHome: (String, String, String?) -> Unit,
-    onChangeCountryAndRange: (CountryProfile, NumberRangeOption) -> Unit = { _, _ -> },
-    onRegenerateNumber: () -> Unit = {},
-    onSendAccountOtp: (String, String) -> Unit = { _, _ -> },
-    onVerifyAccountOtp: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val brand = remember(phone.brand) { DeviceBrand.fromId(phone.brand) }
-    val country = remember(phone.countryCode) { CountryCatalog.findByCode(phone.countryCode) }
     val template = remember(phone.modelId) { DeviceCatalog.findById(phone.modelId) }
     val perf = remember(phone.performanceMode) { PerformanceProfile.fromId(phone.performanceMode) }
     val activeApp = remember(phone.activeAppId) { VirtualAppId.fromId(phone.activeAppId) }
     val installedPlayApps by installedAppsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val otpMessages by otpMessagesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Box(
         modifier = modifier
@@ -241,10 +221,9 @@ fun VirtualPhoneViewport(
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Preview-style Android 14 Status Bar with Country Flag
+            // Preview-style Android 14 Status Bar
             VirtualStatusBar(
                 phone = phone,
-                country = country,
                 brand = brand,
                 perf = perf,
                 isCompactMini = isCompactMini
@@ -258,11 +237,9 @@ fun VirtualPhoneViewport(
                 when (activeApp) {
                     VirtualAppId.HOME -> PreviewStyleHomeLauncher(
                         phone = phone,
-                        country = country,
                         brand = brand,
                         installedPlayApps = installedPlayApps,
                         customCloudApps = customCloudApps,
-                        otpCount = otpMessages.size,
                         isCompactMini = isCompactMini,
                         onOpenApp = onSelectApp,
                         onLaunchUrl = onLaunchUrl,
@@ -278,8 +255,6 @@ fun VirtualPhoneViewport(
                     )
                     VirtualAppId.BROWSER -> VirtualBrowserApp(
                         phone = phone,
-                        country = country,
-                        latestOtp = otpMessages.firstOrNull()?.otpCode,
                         userAgent = template.userAgent,
                         isCompactMini = isCompactMini,
                         onUrlCommitted = onLaunchUrl,
@@ -290,21 +265,8 @@ fun VirtualPhoneViewport(
                     )
                     VirtualAppId.DIALER -> VirtualDialerApp(
                         phone = phone,
-                        country = country,
                         brand = brand,
-                        isCompactMini = isCompactMini,
-                        onOpenSimOtp = { onSelectApp(VirtualAppId.MESSAGES) }
-                    )
-                    VirtualAppId.MESSAGES -> VirtualMessagesOtpApp(
-                        phone = phone,
-                        country = country,
-                        brand = brand,
-                        otpMessages = otpMessages,
-                        isCompactMini = isCompactMini,
-                        onChangeCountryAndRange = onChangeCountryAndRange,
-                        onRegenerateNumber = onRegenerateNumber,
-                        onSendAccountOtp = onSendAccountOtp,
-                        onVerifyAccountOtp = onVerifyAccountOtp
+                        isCompactMini = isCompactMini
                     )
                     VirtualAppId.APPS -> VirtualAppDrawer(
                         installedPlayApps = installedPlayApps,
@@ -330,15 +292,13 @@ fun VirtualPhoneViewport(
                     )
                     VirtualAppId.BOOST -> VirtualSystem14App(
                         phone = phone,
-                        country = country,
                         brand = brand,
                         templateChipset = template.chipset,
                         perf = perf,
                         memoryTelemetry = memoryTelemetry,
                         isCompactMini = isCompactMini,
                         onChangePerf = onChangePerf,
-                        onTurboBoost = onTurboBoost,
-                        onOpenAccountSim = { onSelectApp(VirtualAppId.MESSAGES) }
+                        onTurboBoost = onTurboBoost
                     )
                     VirtualAppId.WALLPAPER -> VirtualWallpaperApp(
                         phone = phone,
@@ -413,7 +373,6 @@ private fun WallpaperBackground(
 @Composable
 private fun VirtualStatusBar(
     phone: CloudPhoneEntity,
-    country: CountryProfile,
     brand: DeviceBrand,
     perf: PerformanceProfile,
     isCompactMini: Boolean
@@ -453,12 +412,6 @@ private fun VirtualStatusBar(
                     fontSize = if (isCompactMini) 9.sp else 12.sp
                 ),
                 color = Color.White
-            )
-            Text(
-                text = "${country.flag} ${country.code}",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 8.sp else 10.sp),
-                color = Color(country.accentColorHex),
-                fontWeight = FontWeight.Bold
             )
             Text(
                 text = "14",
@@ -518,11 +471,9 @@ private fun VirtualStatusBar(
 @Composable
 private fun PreviewStyleHomeLauncher(
     phone: CloudPhoneEntity,
-    country: CountryProfile,
     brand: DeviceBrand,
     installedPlayApps: List<InstalledVirtualAppEntity>,
     customCloudApps: List<CustomCloudAppEntity>,
-    otpCount: Int,
     isCompactMini: Boolean,
     onOpenApp: (VirtualAppId) -> Unit,
     onLaunchUrl: (String) -> Unit,
@@ -565,16 +516,8 @@ private fun PreviewStyleHomeLauncher(
         )
     }
 
-    val allAppsGrid = remember(phone.id, otpCount) {
+    val allAppsGrid = remember(phone.id) {
         listOf(
-            PreviewLauncherApp(
-                key = "app_messages",
-                label = if (otpCount > 0) "OTP ($otpCount)" else "Messages",
-                icon = Icons.Filled.Sms,
-                iconTint = Color.White,
-                badgeBg = Color(0xFFEC4899),
-                onClick = { onOpenApp(VirtualAppId.MESSAGES) }
-            ),
             PreviewLauncherApp(
                 key = "app_phone",
                 label = "Phone",
@@ -664,45 +607,6 @@ private fun PreviewStyleHomeLauncher(
             .fillMaxSize()
             .padding(horizontal = if (isCompactMini) 8.dp else 14.dp)
     ) {
-        // Active Country Flag + Number Range SIM Chip (Never International!)
-        if (!isCompactMini) {
-            Surface(
-                color = Color(country.accentColorHex).copy(alpha = 0.16f),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, Color(country.accentColorHex).copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-                    .clip(CircleShape)
-                    .clickable { onOpenApp(VirtualAppId.MESSAGES) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = country.flag, fontSize = 15.sp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${country.name} • ${phone.phoneNumber}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        text = if (phone.accountVerified) "OTP ✓" else "OTP Inbox",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(country.accentColorHex),
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
         // Google Search Pill (matches screenshot!)
         Surface(
             color = Color(0xFF202536),
@@ -733,7 +637,7 @@ private fun PreviewStyleHomeLauncher(
                     if (!isCompactMini) {
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "${country.flag} ${country.name} • Search...",
+                            text = "Search Google or type URL",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFFBDC6DF),
                             maxLines = 1,
@@ -1209,14 +1113,11 @@ private fun VirtualPlayStoreApp(
 @Composable
 private fun VirtualDialerApp(
     phone: CloudPhoneEntity,
-    country: CountryProfile,
     brand: DeviceBrand,
-    isCompactMini: Boolean,
-    onOpenSimOtp: () -> Unit
+    isCompactMini: Boolean
 ) {
     val context = LocalContext.current
-    var number by remember(phone.id, phone.dialCode) { mutableStateOf("") }
-    val countryColor = Color(country.accentColorHex)
+    var number by remember(phone.id) { mutableStateOf("") }
     val keys = listOf(
         listOf("1", "2", "3"),
         listOf("4", "5", "6"),
@@ -1230,58 +1131,6 @@ private fun VirtualDialerApp(
             .padding(if (isCompactMini) 8.dp else 14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Active Country & Range Banner
-        Surface(
-            color = countryColor.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, countryColor.copy(alpha = 0.5f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenSimOtp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (isCompactMini) 5.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Text(text = country.flag, fontSize = if (isCompactMini) 14.sp else 18.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column {
-                        Text(
-                            text = "${country.name} (${country.dialCode}) • ${phone.numberRange}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = countryColor,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = phone.phoneNumber,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            maxLines = 1
-                        )
-                    }
-                }
-                Text(
-                    text = country.dialCode,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ObsidianBg,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(countryColor)
-                        .clickable {
-                            if (!number.startsWith(country.dialCode)) {
-                                number = country.dialCode
-                            }
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-
         Surface(
             color = ObsidianSurface,
             shape = RoundedCornerShape(14.dp),
@@ -1296,7 +1145,7 @@ private fun VirtualDialerApp(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = number.ifEmpty { "Enter ${country.dialCode} number" },
+                    text = number.ifEmpty { "Enter phone number" },
                     style = if (isCompactMini) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                     color = if (number.isEmpty()) Color.Gray else Color.White,
                     maxLines = 1
@@ -1348,12 +1197,14 @@ private fun VirtualDialerApp(
 
         Button(
             onClick = {
-                val targetNumber = number.ifBlank { phone.phoneNumber }
-                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$targetNumber")).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (number.isNotBlank()) {
+                    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(dialIntent) }
                 }
-                runCatching { context.startActivity(dialIntent) }
             },
+            enabled = number.isNotBlank(),
             colors = ButtonDefaults.buttonColors(containerColor = InfinixGreen),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1366,451 +1217,10 @@ private fun VirtualDialerApp(
     }
 }
 
-@Composable
-private fun VirtualMessagesOtpApp(
-    phone: CloudPhoneEntity,
-    country: CountryProfile,
-    brand: DeviceBrand,
-    otpMessages: List<CloudOtpMessageEntity>,
-    isCompactMini: Boolean,
-    onChangeCountryAndRange: (CountryProfile, NumberRangeOption) -> Unit,
-    onRegenerateNumber: () -> Unit,
-    onSendAccountOtp: (String, String) -> Unit,
-    onVerifyAccountOtp: (String) -> Unit
-) {
-    val clipboard = LocalClipboardManager.current
-    val countryColor = Color(country.accentColorHex)
-    var showCountryPicker by remember { mutableStateOf(false) }
-    var accountInput by remember(phone.id) { mutableStateOf(phone.accountName) }
-    var selectedService by remember { mutableStateOf("Cloud Account") }
-    var otpVerifyInput by remember { mutableStateOf("") }
-    var copiedNotice by remember { mutableStateOf<String?>(null) }
-    val services = listOf("Cloud Account", "Google", "Telegram", "WhatsApp", "Facebook")
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0A0F1E))
-            .padding(if (isCompactMini) 7.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 10.dp)
-    ) {
-        // 1. Country Flag, Country Name, Range & Number SIM Card
-        item {
-            Surface(
-                color = countryColor.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, countryColor.copy(alpha = 0.6f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(if (isCompactMini) 8.dp else 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Text(text = country.flag, fontSize = if (isCompactMini) 18.sp else 24.sp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = "${country.name} (${country.dialCode})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = countryColor,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "Range: ${phone.numberRange}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
-                                )
-                            }
-                        }
-
-                        if (phone.accountVerified) {
-                            Surface(color = InfinixGreen, shape = CircleShape) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(12.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("Verified", style = MaterialTheme.typography.labelSmall, color = ObsidianBg, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = phone.phoneNumber,
-                            style = if (isCompactMini) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
-                                color = SkyAzure.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        clipboard.setText(AnnotatedString(phone.phoneNumber))
-                                        copiedNotice = "Copied ${phone.phoneNumber}"
-                                    }
-                            ) {
-                                Row(modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Number", tint = SkyAzure, modifier = Modifier.size(12.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("Copy", style = MaterialTheme.typography.labelSmall, color = SkyAzure, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Surface(
-                                color = AuroraPurple.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onRegenerateNumber)
-                            ) {
-                                Row(modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = "New Number", tint = AuroraPurple, modifier = Modifier.size(12.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("New #", style = MaterialTheme.typography.labelSmall, color = AuroraPurple, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-
-                    Surface(
-                        color = ObsidianSurface,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, countryColor.copy(alpha = 0.4f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { showCountryPicker = !showCountryPicker }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Public, contentDescription = null, tint = countryColor, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (showCountryPicker) "Hide Country & Range" else "Change Country / Flag / Range",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Text("▼", color = countryColor, fontSize = 10.sp)
-                        }
-                    }
-
-                    if (showCountryPicker) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(CountryCatalog.countries, key = { it.code }) { item ->
-                                val active = item.code == country.code
-                                val cColor = Color(item.accentColorHex)
-                                Surface(
-                                    color = if (active) cColor.copy(alpha = 0.25f) else ObsidianSurfaceVariant,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, if (active) cColor else ObsidianCardBorder),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            onChangeCountryAndRange(item, item.ranges.first())
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(text = item.flag, fontSize = 14.sp)
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "${item.name} (${item.dialCode})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(country.ranges, key = { it.id }) { range ->
-                                val activeRange = range.label == phone.numberRange
-                                Surface(
-                                    color = if (activeRange) countryColor else ObsidianSurfaceVariant,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onChangeCountryAndRange(country, range) }
-                                ) {
-                                    Text(
-                                        text = "${range.label} (${range.carrierHint})",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (activeRange) ObsidianBg else Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (copiedNotice != null) {
-            item {
-                Text(
-                    text = copiedNotice!!,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinixGreen,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        // 2. Account Create & OTP Request Card
-        item {
-            Surface(
-                color = ObsidianSurface,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, NeonPink.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(if (isCompactMini) 8.dp else 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.PersonAdd, contentDescription = null, tint = NeonPink, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Create Account & Get OTP",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NeonPink,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(services) { svc ->
-                            val selected = selectedService == svc
-                            Surface(
-                                color = if (selected) NeonPink else ObsidianSurfaceVariant,
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { selectedService = svc }
-                            ) {
-                                Text(
-                                    text = svc,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) ObsidianBg else Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = accountInput,
-                        onValueChange = { accountInput = it },
-                        placeholder = { Text("Account name or email", fontSize = 11.sp) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NeonPink,
-                            unfocusedBorderColor = ObsidianCardBorder,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Button(
-                        onClick = { onSendAccountOtp(accountInput, selectedService) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                        contentPadding = PaddingValues(0.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (isCompactMini) 34.dp else 42.dp)
-                            .background(
-                                Brush.horizontalGradient(listOf(NeonPink, AuroraPurple, CyberCyan)),
-                                RoundedCornerShape(10.dp)
-                            )
-                            .testTag("send_otp_button")
-                    ) {
-                        Text(
-                            text = "Create Account & Send OTP",
-                            color = ObsidianBg,
-                            fontWeight = FontWeight.ExtraBold,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = otpVerifyInput,
-                            onValueChange = { otpVerifyInput = it },
-                            placeholder = { Text("Enter 6-digit OTP", fontSize = 11.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = InfinixGreen,
-                                unfocusedBorderColor = ObsidianCardBorder,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = { onVerifyAccountOtp(otpVerifyInput) },
-                            colors = ButtonDefaults.buttonColors(containerColor = InfinixGreen),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Text("Verify", color = ObsidianBg, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. OTP Inbox List
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "OTP & SMS Inbox (${otpMessages.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = CyberCyan,
-                    fontWeight = FontWeight.Bold
-                )
-                val latest = otpMessages.firstOrNull()
-                if (latest != null) {
-                    Text(
-                        text = "Auto-fill ${latest.otpCode}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = brand.accentColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(brand.accentColor.copy(alpha = 0.16f))
-                            .clickable { otpVerifyInput = latest.otpCode }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-        }
-
-        if (otpMessages.isEmpty()) {
-            item {
-                Surface(
-                    color = ObsidianSurfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.MarkEmailRead, contentDescription = null, tint = SkyAzure)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Tap \"Create Account & Send OTP\" above to receive verification OTP for ${country.flag} ${phone.phoneNumber}.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-                }
-            }
-        } else {
-            items(otpMessages, key = { "otp_${it.id}" }) { msg ->
-                Surface(
-                    color = ObsidianSurface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (msg.isVerified) InfinixGreen.copy(alpha = 0.65f) else CyberCyan.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${msg.countryFlag} ${msg.sender}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = CyberCyan,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Surface(
-                                color = if (msg.isVerified) InfinixGreen else SolarGold,
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        otpVerifyInput = msg.otpCode
-                                        clipboard.setText(AnnotatedString(msg.otpCode))
-                                        copiedNotice = "Copied OTP: ${msg.otpCode}"
-                                    }
-                            ) {
-                                Text(
-                                    text = if (msg.isVerified) "${msg.otpCode} ✓" else "OTP: ${msg.otpCode}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ObsidianBg,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = msg.messageBody,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun VirtualBrowserApp(
     phone: CloudPhoneEntity,
-    country: CountryProfile,
-    latestOtp: String?,
     userAgent: String,
     isCompactMini: Boolean,
     onUrlCommitted: (String) -> Unit,
@@ -1818,13 +1228,11 @@ private fun VirtualBrowserApp(
     onPinCurrentSite: (String, String) -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var urlInput by remember(phone.id) { mutableStateOf(phone.browserUrl) }
     var currentTitle by remember(phone.id) { mutableStateOf("Chrome") }
     var loadProgress by remember(phone.id) { mutableIntStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
-    var copiedHint by remember { mutableStateOf<String?>(null) }
 
     val webView = remember(phone.id) {
         WebView(context).apply {
@@ -1990,53 +1398,6 @@ private fun VirtualBrowserApp(
                     tint = RealmeAmber,
                     modifier = Modifier.size(14.dp)
                 )
-            }
-        }
-
-        // Quick Copy SIM Number & Latest OTP Strip during web account signup
-        if (!isCompactMini) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF101932))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "${country.flag} ${phone.phoneNumber}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SkyAzure,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            clipboard.setText(AnnotatedString(phone.phoneNumber))
-                            copiedHint = "Copied #"
-                        }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (copiedHint != null) {
-                        Text(copiedHint!!, style = MaterialTheme.typography.labelSmall, color = InfinixGreen)
-                    }
-                    if (!latestOtp.isNullOrBlank()) {
-                        Text(
-                            text = "Copy OTP: $latestOtp",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ObsidianBg,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(InfinixGreen)
-                                .clickable {
-                                    clipboard.setText(AnnotatedString(latestOtp))
-                                    copiedHint = "OTP Copied!"
-                                }
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
             }
         }
 
@@ -2458,17 +1819,14 @@ private fun VirtualCalculatorApp(
 @Composable
 private fun VirtualSystem14App(
     phone: CloudPhoneEntity,
-    country: CountryProfile,
     brand: DeviceBrand,
     templateChipset: String,
     perf: PerformanceProfile,
     memoryTelemetry: HostMemoryTelemetry,
     isCompactMini: Boolean,
     onChangePerf: (PerformanceProfile) -> Unit,
-    onTurboBoost: () -> Unit,
-    onOpenAccountSim: () -> Unit
+    onTurboBoost: () -> Unit
 ) {
-    val countryColor = Color(country.accentColorHex)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(if (isCompactMini) 8.dp else 14.dp),
@@ -2515,48 +1873,6 @@ private fun VirtualSystem14App(
                         style = MaterialTheme.typography.labelSmall,
                         color = InfinixGreen
                     )
-                }
-            }
-        }
-
-        item {
-            Surface(
-                color = countryColor.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, countryColor.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = onOpenAccountSim)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Text(text = country.flag, fontSize = 22.sp)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "${country.name} (${country.dialCode}) • Range ${phone.numberRange}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = countryColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = phone.phoneNumber,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = if (phone.accountVerified) "Account Verified ✓ ${phone.accountName}" else "Tap to manage Account & OTP",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (phone.accountVerified) InfinixGreen else TextSecondary
-                            )
-                        }
-                    }
-                    Icon(Icons.Filled.Sms, contentDescription = "Open OTP", tint = NeonPink)
                 }
             }
         }

@@ -75,7 +75,6 @@ enum class VirtualAppId(val id: String, val label: String) {
     PLAY_STORE("play_store", "Play Store"),
     BROWSER("browser", "Chrome"),
     DIALER("dialer", "Phone"),
-    MESSAGES("messages", "Messages"),
     APPS("apps", "Apps"),
     NOTES("notes", "Notes"),
     CALCULATOR("calc", "Calculator"),

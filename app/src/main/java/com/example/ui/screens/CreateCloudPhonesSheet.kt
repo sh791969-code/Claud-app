@@ -24,9 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,13 +53,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.data.model.CountryCatalog
-import com.example.data.model.CountryProfile
 import com.example.data.model.DeviceBrand
 import com.example.data.model.DeviceCatalog
 import com.example.data.model.DeviceTemplate
-import com.example.data.model.NumberRangeOption
 import com.example.data.model.PerformanceProfile
 import com.example.ui.theme.AuroraPurple
 import com.example.ui.theme.CyberCyan
@@ -89,9 +82,7 @@ fun CreateCloudPhonesSheet(
         namePrefix: String,
         ramGb: Int,
         performanceMode: PerformanceProfile,
-        openInMiniDesktop: Boolean,
-        country: CountryProfile,
-        numberRange: NumberRangeOption
+        openInMiniDesktop: Boolean
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -105,25 +96,6 @@ fun CreateCloudPhonesSheet(
         mutableStateOf("${selectedBrand.displayName} Cloud")
     }
     var openInMiniDesktop by remember { mutableStateOf(true) }
-
-    var countryQuery by remember { mutableStateOf("") }
-    var selectedCountry by remember { mutableStateOf(CountryCatalog.defaultCountry()) }
-    var selectedRange by remember(selectedCountry.code) { mutableStateOf(selectedCountry.ranges.first()) }
-    var previewNumber by remember(selectedCountry.code, selectedRange.id) {
-        mutableStateOf(CountryCatalog.generatePhoneNumber(selectedCountry, selectedRange))
-    }
-
-    val filteredCountries = remember(countryQuery) {
-        if (countryQuery.isBlank()) {
-            CountryCatalog.countries
-        } else {
-            CountryCatalog.countries.filter {
-                it.name.contains(countryQuery, ignoreCase = true) ||
-                    it.dialCode.contains(countryQuery, ignoreCase = true) ||
-                    it.code.contains(countryQuery, ignoreCase = true)
-            }
-        }
-    }
 
     val countColors = remember {
         listOf(SkyAzure, CyberCyan, AuroraPurple, NeonPink, InfinixGreen)
@@ -172,7 +144,7 @@ fun CreateCloudPhonesSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Unlimited Fleet ($totalFleetCount active) • Country SIM & Android 14",
+                        text = "Unlimited Fleet ($totalFleetCount active) • Infinix & Realme Android 14",
                         style = MaterialTheme.typography.bodyMedium,
                         color = CyberCyan
                     )
@@ -299,186 +271,14 @@ fun CreateCloudPhonesSheet(
                 }
             }
 
-            // 3. Country Name, Flag & Number Range (Never International!)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StepSectionTitle(
-                    step = "3",
-                    title = "Country, Flag & Number Range",
-                    accent = NeonPink
-                )
-
-                OutlinedTextField(
-                    value = countryQuery,
-                    onValueChange = { countryQuery = it },
-                    placeholder = { Text("Search country (e.g. Bangladesh, India, USA...)") },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = NeonPink)
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonPink,
-                        unfocusedBorderColor = ObsidianCardBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(end = 8.dp)
-                ) {
-                    items(filteredCountries, key = { it.code }) { country ->
-                        val isSelected = country.code == selectedCountry.code
-                        val cColor = Color(country.accentColorHex)
-                        Surface(
-                            color = if (isSelected) cColor.copy(alpha = 0.22f) else ObsidianSurfaceVariant,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) cColor else cColor.copy(alpha = 0.3f)
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    selectedCountry = country
-                                    selectedRange = country.ranges.first()
-                                    previewNumber = CountryCatalog.generatePhoneNumber(country, selectedRange)
-                                }
-                                .testTag("country_${country.code.lowercase()}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(text = country.flag, fontSize = 18.sp)
-                                Column {
-                                    Text(
-                                        text = country.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "${country.code} • ${country.dialCode}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cColor
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Number Range Chips for selected country
-                val countryAccent = Color(selectedCountry.accentColorHex)
-                Text(
-                    text = "${selectedCountry.flag} ${selectedCountry.name} Number Range (${selectedCountry.dialCode})",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = countryAccent,
-                    fontWeight = FontWeight.SemiBold
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(selectedCountry.ranges, key = { it.id }) { range ->
-                        val isRangeSelected = range.id == selectedRange.id
-                        Surface(
-                            color = if (isRangeSelected) countryAccent else ObsidianSurfaceVariant,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isRangeSelected) countryAccent else countryAccent.copy(alpha = 0.35f)
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    selectedRange = range
-                                    previewNumber = CountryCatalog.generatePhoneNumber(selectedCountry, range)
-                                }
-                                .testTag("range_${range.id}")
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                                Text(
-                                    text = range.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isRangeSelected) ObsidianBg else Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = range.carrierHint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isRangeSelected) ObsidianBg.copy(alpha = 0.8f) else countryAccent
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Generated Number Preview Card
-                Surface(
-                    color = countryAccent.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, countryAccent.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(text = selectedCountry.flag, fontSize = 24.sp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "${selectedCountry.name} • Range ${selectedRange.label}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = countryAccent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = previewNumber,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = {
-                                previewNumber = CountryCatalog.generatePhoneNumber(selectedCountry, selectedRange)
-                            },
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(countryAccent.copy(alpha = 0.2f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Generate New Number",
-                                tint = countryAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 4. Min 1 Max 5 Batch Selector
+            // 3. Min 1 Max 5 Batch Selector
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StepSectionTitle(step = "4", title = "Cloud Phones to Create", accent = CyberCyan)
+                    StepSectionTitle(step = "3", title = "Cloud Phones to Create", accent = CyberCyan)
                     Text(
                         text = "Min 1 • Max 5",
                         style = MaterialTheme.typography.labelMedium,
@@ -645,9 +445,7 @@ fun CreateCloudPhonesSheet(
                         namePrefix,
                         selectedRamGb,
                         selectedPerf,
-                        openInMiniDesktop,
-                        selectedCountry,
-                        selectedRange
+                        openInMiniDesktop
                     )
                     onDismiss()
                 },
@@ -669,7 +467,7 @@ fun CreateCloudPhonesSheet(
                     Icon(Icons.Filled.AddCircle, contentDescription = null, tint = ObsidianBg)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "${selectedCountry.flag} Create $batchCount ${selectedBrand.displayName} 14 Phone${if (batchCount > 1) "s" else ""}",
+                        text = "Create $batchCount ${selectedBrand.displayName} 14 Phone${if (batchCount > 1) "s" else ""}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = ObsidianBg

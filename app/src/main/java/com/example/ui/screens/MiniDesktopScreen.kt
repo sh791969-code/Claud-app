@@ -63,14 +63,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.data.model.CloudNoteEntity
-import com.example.data.model.CloudOtpMessageEntity
 import com.example.data.model.CloudPhoneEntity
-import com.example.data.model.CountryProfile
 import com.example.data.model.CustomCloudAppEntity
 import com.example.data.model.DeviceBrand
 import com.example.data.model.DeviceCatalog
 import com.example.data.model.InstalledVirtualAppEntity
-import com.example.data.model.NumberRangeOption
 import com.example.data.model.PerformanceProfile
 import com.example.data.model.PlayStoreCatalogItem
 import com.example.data.model.VirtualAppId
@@ -101,7 +98,6 @@ fun MiniDesktopScreen(
     memoryTelemetry: HostMemoryTelemetry,
     observeNotes: (Long) -> Flow<List<CloudNoteEntity>>,
     observeInstalledApps: (Long) -> Flow<List<InstalledVirtualAppEntity>>,
-    observeOtpMessages: (Long) -> Flow<List<CloudOtpMessageEntity>>,
     onFocusWindow: (Long) -> Unit,
     onOpenMiniWindow: (Long) -> Unit,
     onCloseMiniWindow: (Long) -> Unit,
@@ -122,10 +118,6 @@ fun MiniDesktopScreen(
     onUpdateWallpaper: (Long, String, String?) -> Unit,
     onAddNote: (Long, String, String) -> Unit,
     onDeleteNote: (Long) -> Unit,
-    onChangeCountryAndRange: (Long, CountryProfile, NumberRangeOption) -> Unit,
-    onRegenerateNumber: (Long) -> Unit,
-    onSendAccountOtp: (Long, String, String) -> Unit,
-    onVerifyAccountOtp: (Long, String) -> Unit,
     onPinToHomeScreen: (CloudPhoneEntity, String?, String?, String?) -> Unit,
     onOpenCreateSheet: () -> Unit,
     modifier: Modifier = Modifier
@@ -364,7 +356,6 @@ fun MiniDesktopScreen(
                             memoryTelemetry = memoryTelemetry,
                             notesFlow = observeNotes(phone.id),
                             installedAppsFlow = observeInstalledApps(phone.id),
-                            otpMessagesFlow = observeOtpMessages(phone.id),
                             onFocus = { onFocusWindow(phone.id) },
                             onDragEnd = { newX, newY -> onUpdateMiniPosition(phone.id, newX, newY) },
                             onExpand = { onExpandFullScreen(phone.id) },
@@ -384,11 +375,7 @@ fun MiniDesktopScreen(
                             onTurboBoost = { onTurboBoost(phone.name) },
                             onUpdateWallpaper = { key, uri -> onUpdateWallpaper(phone.id, key, uri) },
                             onAddNote = { title, body -> onAddNote(phone.id, title, body) },
-                            onDeleteNote = onDeleteNote,
-                            onChangeCountryAndRange = { c, r -> onChangeCountryAndRange(phone.id, c, r) },
-                            onRegenerateNumber = { onRegenerateNumber(phone.id) },
-                            onSendAccountOtp = { acct, svc -> onSendAccountOtp(phone.id, acct, svc) },
-                            onVerifyAccountOtp = { otp -> onVerifyAccountOtp(phone.id, otp) }
+                            onDeleteNote = onDeleteNote
                         )
                     }
                 }
@@ -425,8 +412,13 @@ fun MiniDesktopScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = phone.countryFlag, style = MaterialTheme.typography.labelMedium)
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(brand.accentColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = phone.name,
                                     style = MaterialTheme.typography.labelMedium,
@@ -456,7 +448,6 @@ private fun DraggableMiniPhoneWindow(
     memoryTelemetry: HostMemoryTelemetry,
     notesFlow: Flow<List<CloudNoteEntity>>,
     installedAppsFlow: Flow<List<InstalledVirtualAppEntity>>,
-    otpMessagesFlow: Flow<List<CloudOtpMessageEntity>>,
     onFocus: () -> Unit,
     onDragEnd: (Float, Float) -> Unit,
     onExpand: () -> Unit,
@@ -474,11 +465,7 @@ private fun DraggableMiniPhoneWindow(
     onTurboBoost: () -> Unit,
     onUpdateWallpaper: (String, String?) -> Unit,
     onAddNote: (String, String) -> Unit,
-    onDeleteNote: (Long) -> Unit,
-    onChangeCountryAndRange: (CountryProfile, NumberRangeOption) -> Unit,
-    onRegenerateNumber: () -> Unit,
-    onSendAccountOtp: (String, String) -> Unit,
-    onVerifyAccountOtp: (String) -> Unit
+    onDeleteNote: (Long) -> Unit
 ) {
     val density = LocalDensity.current
     val brand = remember(phone.brand) { DeviceBrand.fromId(phone.brand) }
@@ -547,7 +534,7 @@ private fun DraggableMiniPhoneWindow(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "${phone.countryFlag} ${phone.name}",
+                        text = phone.name,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -636,7 +623,6 @@ private fun DraggableMiniPhoneWindow(
                 hostApps = hostApps,
                 memoryTelemetry = memoryTelemetry,
                 notesFlow = notesFlow,
-                otpMessagesFlow = otpMessagesFlow,
                 isCompactMini = true,
                 onSelectApp = onSelectApp,
                 onLaunchUrl = onLaunchUrl,
@@ -649,10 +635,6 @@ private fun DraggableMiniPhoneWindow(
                 onAddNote = onAddNote,
                 onDeleteNote = onDeleteNote,
                 onPinAppToHome = { appId, label, url -> onPinToHome(appId, label, url) },
-                onChangeCountryAndRange = onChangeCountryAndRange,
-                onRegenerateNumber = onRegenerateNumber,
-                onSendAccountOtp = onSendAccountOtp,
-                onVerifyAccountOtp = onVerifyAccountOtp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

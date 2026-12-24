@@ -76,31 +76,21 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.local.CloudPhoneDatabase
 import com.example.data.local.WorkspacePrefs
-import com.example.data.model.AppAccessMode
 import com.example.data.model.DeviceBrand
-import com.example.data.model.KeyApprovalStatus
 import com.example.data.model.PerformanceProfile
-import com.example.data.model.SecurityConstants
 import com.example.data.model.VirtualAppId
 import com.example.data.repository.CloudPhoneRepository
-import com.example.data.repository.SecurityControlRepository
 import com.example.ui.components.VirtualPhoneViewport
 import com.example.ui.theme.CloudPhoneTheme
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
-import com.example.util.DeviceKeyManager
 import com.example.util.HostTelemetryHelper
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -120,8 +110,6 @@ class FloatingMiniPhoneService : Service(), LifecycleOwner, ViewModelStoreOwner,
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var repository: CloudPhoneRepository
-    private lateinit var securityRepository: SecurityControlRepository
-    private var securityMonitorJob: Job? = null
     private var currentPhoneId: Long = -1L
 
     override fun onCreate() {
@@ -138,10 +126,8 @@ class FloatingMiniPhoneService : Service(), LifecycleOwner, ViewModelStoreOwner,
             noteDao = db.cloudNoteDao(),
             appDao = db.customCloudAppDao(),
             installedAppDao = db.installedVirtualAppDao(),
-            otpDao = db.cloudOtpDao(),
             workspacePrefs = WorkspacePrefs(this)
         )
-        securityRepository = SecurityControlRepository(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -150,8 +136,7 @@ class FloatingMiniPhoneService : Service(), LifecycleOwner, ViewModelStoreOwner,
             return START_NOT_STICKY
         }
 
-        val user = Firebase.auth.currentUser
-        if (user == null || !Settings.canDrawOverlays(this)) {
+        if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -162,7 +147,6 @@ class FloatingMiniPhoneService : Service(), LifecycleOwner, ViewModelStoreOwner,
         }
 
         startForegroundNotification()
-        startSecurityGuard(user.uid, user.email.orEmpty(), user.isEmailVerified)
         if (composeView == null) {
             attachOverlayWindow()
         } else {
@@ -171,34 +155,6 @@ class FloatingMiniPhoneService : Service(), LifecycleOwner, ViewModelStoreOwner,
             attachOverlayWindow()
         }
         return START_NOT_STICKY
-    }
-
-    private fun startSecurityGuard(uid: String, email: String, emailVerified: Boolean) {
-        securityMonitorJob?.cancel()
-        val isPrimaryAdmin = email.equals(SecurityConstants.PRIMARY_ADMIN_EMAIL, ignoreCase = true) && emailVerified
-        val deviceKey = DeviceKeyManager.getOrCreateDeviceKey(this)
-        securityMonitorJob = serviceScope.launch {
-            combine(
-                securityRepository.observeAppConfig(),
-                securityRepository.observeMyDeviceKey(uid, deviceKey),
-                securityRepository.observeIsDelegatedAdmin(uid)
-            ) { config, keyDoc, delegatedAdmin ->
-                val isAdmin = isPrimaryAdmin || delegatedAdmin
-                if (isAdmin) {
-                    true
-                } else {
-                    config.resolvedMode() == AppAccessMode.ACTIVE &&
-                        keyDoc?.resolvedStatus() == KeyApprovalStatus.APPROVED
-                }
-            }
-                .catch { emit(isPrimaryAdmin) }
-                .collect { allowed ->
-                    if (!allowed || Firebase.auth.currentUser == null) {
-                        detachOverlayWindow()
-                        stopSelf()
-                    }
-                }
-        }
     }
 
     private fun startForegroundNotification() {
@@ -468,7 +424,7 @@ private fun FloatingMiniOverlayContent(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "${phone.countryFlag} ${phone.name}",
+                        text = phone.name,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -547,7 +503,6 @@ private fun FloatingMiniOverlayContent(
                 hostApps = hostApps,
                 memoryTelemetry = telemetry,
                 notesFlow = repository.observeNotes(phone.id),
-                otpMessagesFlow = repository.observeOtpMessages(phone.id),
                 isCompactMini = true,
                 onSelectApp = { app ->
                     coroutineScope.launch { repository.updateActiveApp(phone.id, app.id) }
@@ -589,18 +544,6 @@ private fun FloatingMiniOverlayContent(
                         appLabel = label,
                         appUrl = url
                     )
-                },
-                onChangeCountryAndRange = { c, r ->
-                    coroutineScope.launch { repository.updateCountryAndRange(phone.id, c, r) }
-                },
-                onRegenerateNumber = {
-                    coroutineScope.launch { repository.regeneratePhoneNumber(phone.id) }
-                },
-                onSendAccountOtp = { acct, svc ->
-                    coroutineScope.launch { repository.sendAccountOtp(phone.id, acct, svc) }
-                },
-                onVerifyAccountOtp = { otp ->
-                    coroutineScope.launch { repository.verifyAccountOtp(phone.id, otp) }
                 },
                 modifier = Modifier
                     .weight(1f)

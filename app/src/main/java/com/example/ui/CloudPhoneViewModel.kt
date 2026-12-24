@@ -8,15 +8,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.CloudPhoneDatabase
 import com.example.data.local.WorkspacePrefs
 import com.example.data.model.CloudNoteEntity
-import com.example.data.model.CloudOtpMessageEntity
 import com.example.data.model.CloudPhoneEntity
-import com.example.data.model.CountryProfile
 import com.example.data.model.CustomCloudAppEntity
 import com.example.data.model.DeviceBrand
 import com.example.data.model.DeviceCatalog
 import com.example.data.model.DeviceTemplate
 import com.example.data.model.InstalledVirtualAppEntity
-import com.example.data.model.NumberRangeOption
 import com.example.data.model.PerformanceProfile
 import com.example.data.model.PlayStoreCatalogItem
 import com.example.data.model.VirtualAppId
@@ -41,8 +38,7 @@ import kotlinx.coroutines.withContext
 enum class MainTab {
     FLEET,
     MINI_DESKTOP,
-    CLOUD_APPS,
-    ADMIN
+    CLOUD_APPS
 }
 
 class CloudPhoneViewModel(application: Application) : AndroidViewModel(application) {
@@ -53,7 +49,6 @@ class CloudPhoneViewModel(application: Application) : AndroidViewModel(applicati
         noteDao = db.cloudNoteDao(),
         appDao = db.customCloudAppDao(),
         installedAppDao = db.installedVirtualAppDao(),
-        otpDao = db.cloudOtpDao(),
         workspacePrefs = workspacePrefs
     )
 
@@ -146,9 +141,7 @@ class CloudPhoneViewModel(application: Application) : AndroidViewModel(applicati
         namePrefix: String,
         ramGb: Int,
         performanceMode: PerformanceProfile,
-        openInMiniDesktop: Boolean,
-        country: CountryProfile,
-        numberRange: NumberRangeOption
+        openInMiniDesktop: Boolean
     ) {
         viewModelScope.launch {
             val createdIds = repository.createCloudPhoneBatch(
@@ -157,9 +150,7 @@ class CloudPhoneViewModel(application: Application) : AndroidViewModel(applicati
                 namePrefix = namePrefix,
                 ramGb = ramGb,
                 performanceMode = performanceMode,
-                openInMiniDesktop = openInMiniDesktop,
-                country = country,
-                numberRange = numberRange
+                openInMiniDesktop = openInMiniDesktop
             )
             refreshTelemetry()
             if (openInMiniDesktop && createdIds.isNotEmpty()) {
@@ -167,47 +158,8 @@ class CloudPhoneViewModel(application: Application) : AndroidViewModel(applicati
                 selectTab(MainTab.MINI_DESKTOP)
             }
             _events.tryEmit(
-                "Saved ${createdIds.size} ${country.flag} ${country.name} (${template.brand.displayName}) phone(s)"
+                "Saved ${createdIds.size} ${template.brand.displayName} 14 phone(s)"
             )
-        }
-    }
-
-    fun observeOtpMessages(phoneId: Long): Flow<List<CloudOtpMessageEntity>> =
-        repository.observeOtpMessages(phoneId)
-
-    fun updateCountryAndRange(phoneId: Long, country: CountryProfile, range: NumberRangeOption) {
-        viewModelScope.launch {
-            val newNumber = repository.updateCountryAndRange(phoneId, country, range)
-            _events.tryEmit("${country.flag} ${country.name} (${range.label}): $newNumber")
-        }
-    }
-
-    fun regenerateNumber(phoneId: Long) {
-        viewModelScope.launch {
-            val newNumber = repository.regeneratePhoneNumber(phoneId)
-            if (newNumber != null) {
-                _events.tryEmit("New Number: $newNumber")
-            }
-        }
-    }
-
-    fun sendAccountOtp(phoneId: Long, accountName: String, serviceName: String) {
-        viewModelScope.launch {
-            val otp = repository.sendAccountOtp(phoneId, accountName, serviceName)
-            if (otp != null) {
-                _events.tryEmit("OTP $otp delivered to Messages Inbox")
-            }
-        }
-    }
-
-    fun verifyAccountOtp(phoneId: Long, otpInput: String) {
-        viewModelScope.launch {
-            val verified = repository.verifyAccountOtp(phoneId, otpInput)
-            if (verified) {
-                _events.tryEmit("Account & OTP Verified ✓")
-            } else {
-                _events.tryEmit("Invalid OTP code. Check Messages Inbox.")
-            }
         }
     }
 

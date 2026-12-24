@@ -85,51 +85,6 @@ interface CloudPhoneDao {
     @Query("UPDATE cloud_phones SET wallpaperKey = :key, customWallpaperUri = :customUri WHERE syncGroupId = :groupId AND isMirrorSyncEnabled = 1")
     suspend fun updateWallpaperForSyncGroup(groupId: String, key: String, customUri: String?)
 
-    @Query(
-        """
-        UPDATE cloud_phones
-        SET countryCode = :countryCode,
-            countryName = :countryName,
-            countryFlag = :countryFlag,
-            dialCode = :dialCode,
-            numberRange = :numberRange,
-            phoneNumber = :phoneNumber
-        WHERE id = :phoneId
-        """
-    )
-    suspend fun updateCountryAndNumber(
-        phoneId: Long,
-        countryCode: String,
-        countryName: String,
-        countryFlag: String,
-        dialCode: String,
-        numberRange: String,
-        phoneNumber: String
-    )
-
-    @Query(
-        """
-        UPDATE cloud_phones
-        SET countryCode = :countryCode,
-            countryName = :countryName,
-            countryFlag = :countryFlag,
-            dialCode = :dialCode,
-            numberRange = :numberRange
-        WHERE syncGroupId = :groupId AND isMirrorSyncEnabled = 1
-        """
-    )
-    suspend fun updateCountryRegionForSyncGroup(
-        groupId: String,
-        countryCode: String,
-        countryName: String,
-        countryFlag: String,
-        dialCode: String,
-        numberRange: String
-    )
-
-    @Query("UPDATE cloud_phones SET accountName = :accountName, accountVerified = :verified WHERE id = :phoneId")
-    suspend fun updateAccountStatus(phoneId: Long, accountName: String, verified: Boolean)
-
     @Query("DELETE FROM cloud_phones WHERE id = :phoneId")
     suspend fun deleteById(phoneId: Long)
 }

@@ -26,13 +26,5 @@ data class CloudPhoneEntity(
     val clonedFromPhoneId: Long? = null,
     val syncGroupId: String? = null,
     val isMirrorSyncEnabled: Boolean = true,
-    val countryCode: String = "BD",
-    val countryName: String = "Bangladesh",
-    val countryFlag: String = "🇧🇩",
-    val dialCode: String = "+880",
-    val numberRange: String = "17xx",
-    val phoneNumber: String = "+880 1742-839104",
-    val accountName: String = "",
-    val accountVerified: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )

@@ -23,9 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DesktopWindows
@@ -36,7 +34,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -58,16 +55,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.CloudPhoneEntity
-import com.example.data.model.CountryCatalog
 import com.example.data.model.DeviceBrand
 import com.example.data.model.DeviceCatalog
 import com.example.data.model.PerformanceProfile
 import com.example.data.model.VirtualAppId
 import com.example.ui.theme.AuroraPurple
-import com.example.ui.theme.CoralRose
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.InfinixGreen
@@ -98,10 +92,6 @@ fun FleetDashboardScreen(
     onToggleMirrorSync: (CloudPhoneEntity) -> Unit,
     onPinToHomeScreen: (CloudPhoneEntity) -> Unit,
     onDeletePhone: (Long) -> Unit,
-    isAdmin: Boolean = false,
-    deviceKey: String = "",
-    onOpenAdminPanel: () -> Unit = {},
-    onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val filteredPhones = if (brandFilter == null) {
@@ -126,10 +116,6 @@ fun FleetDashboardScreen(
                     totalPhones = phones.size,
                     miniDesktopCount = miniDesktopCount,
                     memoryTelemetry = memoryTelemetry,
-                    isAdmin = isAdmin,
-                    deviceKey = deviceKey,
-                    onOpenAdminPanel = onOpenAdminPanel,
-                    onSignOut = onSignOut,
                     onCreateClick = onOpenCreateSheet
                 )
             }
@@ -210,10 +196,6 @@ private fun HeroFleetBanner(
     totalPhones: Int,
     miniDesktopCount: Int,
     memoryTelemetry: HostMemoryTelemetry,
-    isAdmin: Boolean,
-    deviceKey: String,
-    onOpenAdminPanel: () -> Unit,
-    onSignOut: () -> Unit,
     onCreateClick: () -> Unit
 ) {
     Surface(
@@ -272,78 +254,10 @@ private fun HeroFleetBanner(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "Infinix XOS 14 & Realme UI 5.0 • Country Flag, Range & OTP Ready",
+                            text = "Infinix XOS 14 & Realme UI 5.0 • Mini Desktop & Live Mirror Sync",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isAdmin) {
-                            Surface(
-                                shape = CircleShape,
-                                color = SolarGold.copy(alpha = 0.2f),
-                                border = BorderStroke(1.dp, SolarGold),
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable(onClick = onOpenAdminPanel)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Filled.AdminPanelSettings,
-                                        contentDescription = "Admin Control",
-                                        tint = SolarGold,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Admin",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SolarGold,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        } else if (deviceKey.isNotBlank()) {
-                            Surface(
-                                shape = CircleShape,
-                                color = InfinixGreen.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, InfinixGreen.copy(alpha = 0.65f))
-                            ) {
-                                Text(
-                                    text = "Key ✓",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinixGreen,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = CircleShape,
-                            color = ObsidianSurfaceVariant.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, ObsidianCardBorder),
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onSignOut)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Logout,
-                                    contentDescription = "Sign Out",
-                                    tint = CoralRose,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -441,8 +355,6 @@ private fun CloudPhoneFleetCard(
     val brand = DeviceBrand.fromId(phone.brand)
     val perf = PerformanceProfile.fromId(phone.performanceMode)
     val activeApp = VirtualAppId.fromId(phone.activeAppId)
-    val country = CountryCatalog.findByCode(phone.countryCode)
-    val countryAccent = Color(country.accentColorHex)
     val hasSyncGroup = !phone.syncGroupId.isNullOrBlank()
 
     Surface(
@@ -573,72 +485,6 @@ private fun CloudPhoneFleetCard(
                             contentDescription = "Delete ${phone.name}",
                             tint = RealmeCoral
                         )
-                    }
-                }
-            }
-
-            // Country Flag, Country Name, Number Range & Formatted Number Strip
-            Surface(
-                color = countryAccent.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, countryAccent.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(text = country.flag, fontSize = 18.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "${country.name} (${country.dialCode}) • Range ${phone.numberRange}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = countryAccent,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = phone.phoneNumber,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    if (phone.accountVerified) {
-                        Surface(
-                            color = InfinixGreen.copy(alpha = 0.2f),
-                            shape = CircleShape
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.VerifiedUser,
-                                    contentDescription = "Account Verified",
-                                    tint = InfinixGreen,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "OTP ✓",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinixGreen,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
                     }
                 }
             }

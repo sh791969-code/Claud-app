@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,13 +49,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CloudNoteEntity
-import com.example.data.model.CloudOtpMessageEntity
 import com.example.data.model.CloudPhoneEntity
-import com.example.data.model.CountryProfile
 import com.example.data.model.CustomCloudAppEntity
 import com.example.data.model.DeviceBrand
 import com.example.data.model.InstalledVirtualAppEntity
-import com.example.data.model.NumberRangeOption
 import com.example.data.model.PerformanceProfile
 import com.example.data.model.PlayStoreCatalogItem
 import com.example.data.model.VirtualAppId
@@ -83,7 +79,6 @@ fun FullVirtualPhoneScreen(
     hostApps: List<InstalledHostApp>,
     memoryTelemetry: HostMemoryTelemetry,
     notesFlow: Flow<List<CloudNoteEntity>>,
-    otpMessagesFlow: Flow<List<CloudOtpMessageEntity>>,
     onBackToFleet: () -> Unit,
     onMinimizeToMiniDesktop: () -> Unit,
     onFloatOutsideApp: () -> Unit,
@@ -99,11 +94,7 @@ fun FullVirtualPhoneScreen(
     onTurboBoost: () -> Unit,
     onUpdateWallpaper: (String, String?) -> Unit,
     onAddNote: (String, String) -> Unit,
-    onDeleteNote: (Long) -> Unit,
-    onChangeCountryAndRange: (CountryProfile, NumberRangeOption) -> Unit,
-    onRegenerateNumber: () -> Unit,
-    onSendAccountOtp: (String, String) -> Unit,
-    onVerifyAccountOtp: (String) -> Unit
+    onDeleteNote: (Long) -> Unit
 ) {
     val brand = DeviceBrand.fromId(phone.brand)
 
@@ -147,7 +138,7 @@ fun FullVirtualPhoneScreen(
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "${phone.countryFlag} ${phone.name}",
+                                text = phone.name,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White,
                                 maxLines = 1,
@@ -163,9 +154,9 @@ fun FullVirtualPhoneScreen(
                         }
                         Text(
                             text = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled)
-                                "${phone.countryName} • ${phone.phoneNumber} • Sync ON"
+                                "${phone.modelName} • ${phone.osSkin} • Mirror Sync ON"
                             else
-                                "${phone.countryName} (${phone.numberRange}) • ${phone.phoneNumber}",
+                                "${phone.modelName} • ${phone.osSkin} • ${phone.androidVersion}",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled) InfinixGreen else brand.accentColor,
                             maxLines = 1,
@@ -272,7 +263,6 @@ fun FullVirtualPhoneScreen(
                     hostApps = hostApps,
                     memoryTelemetry = memoryTelemetry,
                     notesFlow = notesFlow,
-                    otpMessagesFlow = otpMessagesFlow,
                     isCompactMini = false,
                     onSelectApp = onSelectApp,
                     onLaunchUrl = onLaunchUrl,
@@ -285,10 +275,6 @@ fun FullVirtualPhoneScreen(
                     onAddNote = onAddNote,
                     onDeleteNote = onDeleteNote,
                     onPinAppToHome = { appId, label, url -> onPinToHomeScreen(appId, label, url) },
-                    onChangeCountryAndRange = onChangeCountryAndRange,
-                    onRegenerateNumber = onRegenerateNumber,
-                    onSendAccountOtp = onSendAccountOtp,
-                    onVerifyAccountOtp = onVerifyAccountOtp,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -315,12 +301,6 @@ fun FullVirtualPhoneScreen(
                         description = "Phone Home",
                         tint = InfinixGreen,
                         onClick = { onSelectApp(VirtualAppId.HOME) }
-                    )
-                    SideHardwareButton(
-                        icon = Icons.Filled.Sms,
-                        description = "OTP & SIM Inbox",
-                        tint = NeonPink,
-                        onClick = { onSelectApp(VirtualAppId.MESSAGES) }
                     )
                     SideHardwareButton(
                         icon = Icons.Filled.Apps,

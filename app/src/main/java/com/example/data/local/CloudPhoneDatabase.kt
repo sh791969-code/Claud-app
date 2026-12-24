@@ -7,7 +7,6 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.CloudNoteEntity
-import com.example.data.model.CloudOtpMessageEntity
 import com.example.data.model.CloudPhoneEntity
 import com.example.data.model.CustomCloudAppEntity
 import com.example.data.model.InstalledVirtualAppEntity
@@ -17,10 +16,9 @@ import com.example.data.model.InstalledVirtualAppEntity
         CloudPhoneEntity::class,
         CloudNoteEntity::class,
         CustomCloudAppEntity::class,
-        InstalledVirtualAppEntity::class,
-        CloudOtpMessageEntity::class
+        InstalledVirtualAppEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class CloudPhoneDatabase : RoomDatabase() {
@@ -28,7 +26,6 @@ abstract class CloudPhoneDatabase : RoomDatabase() {
     abstract fun cloudNoteDao(): CloudNoteDao
     abstract fun customCloudAppDao(): CustomCloudAppDao
     abstract fun installedVirtualAppDao(): InstalledVirtualAppDao
-    abstract fun cloudOtpDao(): CloudOtpDao
 
     companion object {
         @Volatile
@@ -91,6 +88,60 @@ abstract class CloudPhoneDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `cloud_otp_messages`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cloud_phones_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `brand` TEXT NOT NULL,
+                        `modelId` TEXT NOT NULL,
+                        `modelName` TEXT NOT NULL,
+                        `osSkin` TEXT NOT NULL,
+                        `androidVersion` TEXT NOT NULL,
+                        `ramGb` INTEGER NOT NULL,
+                        `storageGb` INTEGER NOT NULL,
+                        `performanceMode` TEXT NOT NULL,
+                        `isRunning` INTEGER NOT NULL,
+                        `isMiniDesktopOpen` INTEGER NOT NULL,
+                        `miniX` REAL NOT NULL,
+                        `miniY` REAL NOT NULL,
+                        `activeAppId` TEXT NOT NULL,
+                        `browserUrl` TEXT NOT NULL,
+                        `wallpaperKey` TEXT NOT NULL,
+                        `customWallpaperUri` TEXT,
+                        `clonedFromPhoneId` INTEGER,
+                        `syncGroupId` TEXT,
+                        `isMirrorSyncEnabled` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `cloud_phones_new` (
+                        `id`, `name`, `brand`, `modelId`, `modelName`, `osSkin`, `androidVersion`,
+                        `ramGb`, `storageGb`, `performanceMode`, `isRunning`, `isMiniDesktopOpen`,
+                        `miniX`, `miniY`, `activeAppId`, `browserUrl`, `wallpaperKey`,
+                        `customWallpaperUri`, `clonedFromPhoneId`, `syncGroupId`,
+                        `isMirrorSyncEnabled`, `createdAt`
+                    )
+                    SELECT
+                        `id`, `name`, `brand`, `modelId`, `modelName`, `osSkin`, `androidVersion`,
+                        `ramGb`, `storageGb`, `performanceMode`, `isRunning`, `isMiniDesktopOpen`,
+                        `miniX`, `miniY`, CASE WHEN `activeAppId` = 'messages' THEN 'home' ELSE `activeAppId` END,
+                        `browserUrl`, `wallpaperKey`, `customWallpaperUri`, `clonedFromPhoneId`,
+                        `syncGroupId`, `isMirrorSyncEnabled`, `createdAt`
+                    FROM `cloud_phones`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `cloud_phones`")
+                db.execSQL("ALTER TABLE `cloud_phones_new` RENAME TO `cloud_phones`")
+            }
+        }
+
         fun getInstance(context: Context): CloudPhoneDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -98,7 +149,7 @@ abstract class CloudPhoneDatabase : RoomDatabase() {
                     CloudPhoneDatabase::class.java,
                     "cloud_phone_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                 INSTANCE = instance
                 instance
