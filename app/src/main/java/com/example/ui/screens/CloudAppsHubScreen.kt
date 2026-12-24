@@ -21,11 +21,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -45,14 +48,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.CloudPhoneEntity
 import com.example.data.model.CustomCloudAppEntity
 import com.example.data.model.DeviceBrand
+import com.example.data.model.InstalledVirtualAppEntity
+import com.example.ui.components.HostAppIcon
 import com.example.ui.theme.AuroraPurple
 import com.example.ui.theme.CoralRose
 import com.example.ui.theme.CyberCyan
@@ -63,25 +68,28 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianCardBorder
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
-import com.example.ui.theme.RealmeAmber
 import com.example.ui.theme.SkyAzure
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
-import com.example.util.HostTelemetryHelper
+import com.example.util.HostAppTransferHelper
 import com.example.util.InstalledHostApp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 @Composable
 fun CloudAppsHubScreen(
     phones: List<CloudPhoneEntity>,
     customCloudApps: List<CustomCloudAppEntity>,
     hostApps: List<InstalledHostApp>,
+    observeInstalledApps: (Long) -> Flow<List<InstalledVirtualAppEntity>> = { flowOf(emptyList()) },
+    onTransferHostApp: (Long, InstalledHostApp) -> Unit = { _, _ -> },
+    onOpenTransferredApp: (Long, String) -> Unit = { _, _ -> },
     onAddCustomApp: (String, String, String, Long) -> Unit,
     onDeleteCustomApp: (Long) -> Unit,
     onLaunchInMiniDesktop: (Long, CustomCloudAppEntity) -> Unit,
     onPinAppToHomeScreen: (CloudPhoneEntity, CustomCloudAppEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     var selectedPhoneId by remember(phones) { mutableStateOf(phones.firstOrNull()?.id) }
     val targetPhone = remember(phones, selectedPhoneId) {
         phones.firstOrNull { it.id == selectedPhoneId } ?: phones.firstOrNull()
@@ -89,6 +97,20 @@ fun CloudAppsHubScreen(
 
     var newAppName by remember { mutableStateOf("") }
     var newAppUrl by remember { mutableStateOf("") }
+    var transferQuery by remember { mutableStateOf("") }
+    val targetInstalledApps by remember(targetPhone?.id) {
+        targetPhone?.let { observeInstalledApps(it.id) } ?: flowOf(emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val installedKeys = remember(targetInstalledApps) {
+        targetInstalledApps.map { it.appKey }.toSet()
+    }
+    val filteredHostApps = remember(hostApps, transferQuery) {
+        hostApps.filter {
+            transferQuery.isBlank() ||
+                it.label.contains(transferQuery, ignoreCase = true) ||
+                it.packageName.contains(transferQuery, ignoreCase = true)
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -140,7 +162,7 @@ fun CloudAppsHubScreen(
                 }
             }
 
-            // Target Cloud Phone Selector with Country Flag
+            // Target Cloud Phone Selector
             if (phones.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -340,40 +362,145 @@ fun CloudAppsHubScreen(
                 }
             }
 
-            // Host Installed Apps
+            // Transfer Mobile Apps to Cloud Phone (100% Isolated — Never Opens Host App)
             item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Installed Device Apps (${hostApps.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = EmeraldMint,
-                    fontWeight = FontWeight.Bold
-                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.DriveFileMove,
+                            contentDescription = null,
+                            tint = EmeraldMint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Transfer Mobile Apps to Cloud (${hostApps.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = EmeraldMint,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        color = InfinixGreen.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, InfinixGreen.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = InfinixGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Copied apps keep their real name & logo inside ${targetPhone?.name ?: "Cloud Phone"} and NEVER redirect to your real phone.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = transferQuery,
+                        onValueChange = { transferQuery = it },
+                        placeholder = { Text("Search mobile apps to transfer...") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = EmeraldMint,
+                            unfocusedBorderColor = ObsidianCardBorder,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
-            items(hostApps.take(20), key = { "host_${it.packageName}" }) { hostApp ->
+            items(filteredHostApps, key = { "host_${it.packageName}" }) { hostApp ->
+                val appKey = HostAppTransferHelper.appKeyForHost(hostApp.packageName)
+                val isAdded = installedKeys.contains(appKey)
+                val targetUrl = remember(hostApp.packageName, hostApp.label) {
+                    HostAppTransferHelper.resolveCloudUrl(hostApp.packageName, hostApp.label)
+                }
                 Surface(
                     color = ObsidianSurfaceVariant,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.25f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { HostTelemetryHelper.launchHostApp(context, hostApp.packageName) }
+                    border = BorderStroke(
+                        1.dp,
+                        if (isAdded) InfinixGreen.copy(alpha = 0.55f) else EmeraldMint.copy(alpha = 0.25f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = InfinixGreen
+                        HostAppIcon(
+                            hostApp = hostApp,
+                            fallbackLabel = hostApp.label,
+                            fallbackColor = EmeraldMint,
+                            size = 42.dp
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(hostApp.label, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                            Text(hostApp.packageName, color = TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text(
+                                text = hostApp.label,
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isAdded) "Added to ${targetPhone?.name ?: "Cloud"} • Isolated" else hostApp.packageName,
+                                color = if (isAdded) InfinixGreen else TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text("OPEN", style = MaterialTheme.typography.labelMedium, color = CyberCyan, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (targetPhone != null) {
+                            if (isAdded) {
+                                Surface(
+                                    color = InfinixGreen.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, InfinixGreen.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onOpenTransferredApp(targetPhone.id, targetUrl) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = InfinixGreen, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Open Cloud", style = MaterialTheme.typography.labelSmall, color = InfinixGreen, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    color = EmeraldMint,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onTransferHostApp(targetPhone.id, hostApp) }
+                                ) {
+                                    Text(
+                                        text = "Transfer",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = ObsidianBg,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

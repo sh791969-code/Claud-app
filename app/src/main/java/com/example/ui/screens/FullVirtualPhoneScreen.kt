@@ -1,18 +1,25 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -22,31 +29,39 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CloudNoteEntity
 import com.example.data.model.CloudPhoneEntity
@@ -60,9 +75,7 @@ import com.example.ui.components.VirtualPhoneViewport
 import com.example.ui.theme.AuroraPurple
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.InfinixGreen
-import com.example.ui.theme.NeonPink
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianCardBorder
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.RealmeAmber
 import com.example.ui.theme.SkyAzure
@@ -70,6 +83,7 @@ import com.example.ui.theme.SolarGold
 import com.example.util.HostMemoryTelemetry
 import com.example.util.InstalledHostApp
 import kotlinx.coroutines.flow.Flow
+import kotlin.math.roundToInt
 
 @Composable
 fun FullVirtualPhoneScreen(
@@ -97,241 +111,282 @@ fun FullVirtualPhoneScreen(
     onDeleteNote: (Long) -> Unit
 ) {
     val brand = DeviceBrand.fromId(phone.brand)
+    val activeApp = VirtualAppId.fromId(phone.activeAppId)
+    var showControlMenu by remember { mutableStateOf(false) }
 
-    BackHandler(onBack = onBackToFleet)
+    // Pressing Android Back inside a Cloud Phone app goes back to Cloud Phone Home first;
+    // pressing Back from Cloud Phone Home exits to Fleet.
+    BackHandler {
+        when {
+            showControlMenu -> showControlMenu = false
+            activeApp != VirtualAppId.HOME -> onSelectApp(VirtualAppId.HOME)
+            else -> onBackToFleet()
+        }
+    }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF141519))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .background(Color(0xFF06080E))
     ) {
-        // Host Control Strip
-        Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, brand.accentColor.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
+        val density = LocalDensity.current
+        val maxWpx = with(density) { maxWidth.toPx() }
+        val maxHpx = with(density) { maxHeight.toPx() }
+        val orbSizePx = with(density) { 48.dp.toPx() }
+        var orbX by remember(maxWpx) { mutableFloatStateOf((maxWpx - orbSizePx - with(density) { 10.dp.toPx() }).coerceAtLeast(0f)) }
+        var orbY by remember(maxHpx) { mutableFloatStateOf((maxHpx * 0.42f).coerceAtLeast(with(density) { 80.dp.toPx() })) }
+
+        // Edge-to-edge full-screen Cloud Phone — zero outer frame, zero permanent top bar, zero side rail
+        VirtualPhoneViewport(
+            phone = phone,
+            customCloudApps = customCloudApps,
+            installedAppsFlow = installedAppsFlow,
+            hostApps = hostApps,
+            memoryTelemetry = memoryTelemetry,
+            notesFlow = notesFlow,
+            isCompactMini = false,
+            isFullScreen = true,
+            onSelectApp = onSelectApp,
+            onLaunchUrl = onLaunchUrl,
+            onBrowserUrlChanged = onBrowserUrlChanged,
+            onInstallPlayApp = onInstallPlayApp,
+            onUninstallPlayApp = onUninstallPlayApp,
+            onChangePerf = onChangePerf,
+            onTurboBoost = onTurboBoost,
+            onUpdateWallpaper = onUpdateWallpaper,
+            onAddNote = onAddNote,
+            onDeleteNote = onDeleteNote,
+            onPinAppToHome = { appId, label, url -> onPinToHomeScreen(appId, label, url) },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Subtle draggable Assistive Orb (keeps entire screen unobstructed like a real phone)
+        if (!showControlMenu) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFF101522).copy(alpha = 0.68f),
+                border = BorderStroke(
+                    1.2.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            brand.accentColor.copy(alpha = 0.85f),
+                            CyberCyan.copy(alpha = 0.7f)
+                        )
+                    )
+                ),
+                shadowElevation = 6.dp,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .offset { IntOffset(orbX.roundToInt(), orbY.roundToInt()) }
+                    .size(48.dp)
+                    .pointerInput(maxWpx, maxHpx) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            orbX = (orbX + dragAmount.x).coerceIn(0f, (maxWpx - orbSizePx).coerceAtLeast(0f))
+                            orbY = (orbY + dragAmount.y).coerceIn(
+                                with(density) { 48.dp.toPx() },
+                                (maxHpx - orbSizePx - with(density) { 64.dp.toPx() }).coerceAtLeast(48f)
+                            )
+                        }
+                    }
+                    .clip(CircleShape)
+                    .clickable { showControlMenu = true }
+                    .testTag("full_phone_assist_orb")
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    IconButton(
-                        onClick = onBackToFleet,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("full_phone_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Exit to Fleet",
-                            tint = Color.White
-                        )
-                    }
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = phone.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "State auto-saved",
-                                tint = InfinixGreen,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                        Text(
-                            text = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled)
-                                "${phone.modelName} • ${phone.osSkin} • Mirror Sync ON"
-                            else
-                                "${phone.modelName} • ${phone.osSkin} • ${phone.androidVersion}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled) InfinixGreen else brand.accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(
-                        onClick = onCopyPhone,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("full_phone_copy_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = "Copy Cloud Phone",
-                            tint = CyberCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Surface(
-                        color = InfinixGreen.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, InfinixGreen.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onFloatOutsideApp)
-                            .padding(horizontal = 8.dp, vertical = 7.dp)
-                            .testTag("full_phone_float_outside_button")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.PictureInPictureAlt,
-                                contentDescription = "Float Outside App",
-                                tint = InfinixGreen,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "Float",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinixGreen,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { onPinToHomeScreen(phone.activeAppId, phone.name, null) },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PushPin,
-                            contentDescription = "Pin to Home Screen",
-                            tint = RealmeAmber,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onMinimizeToMiniDesktop,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("minimize_to_mini_desktop_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DesktopWindows,
-                            contentDescription = "Minimize to Mini Desktop",
-                            tint = CyberCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = "Cloud Phone Controls",
+                        tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
 
-        // Preview-Phone Frame + Right Side Hardware Control Pill (matches screenshot!)
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // Translucent backdrop when menu is expanded
+        AnimatedVisibility(
+            visible = showControlMenu,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Rounded Phone Frame
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = Color(0xFF0A0B0E),
-                border = BorderStroke(
-                    1.5.dp,
-                    Brush.linearGradient(listOf(brand.accentColor.copy(alpha = 0.7f), AuroraPurple.copy(alpha = 0.6f)))
-                ),
+            Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.52f))
+                    .clickable { showControlMenu = false }
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                contentAlignment = Alignment.Center
             ) {
-                VirtualPhoneViewport(
-                    phone = phone,
-                    customCloudApps = customCloudApps,
-                    installedAppsFlow = installedAppsFlow,
-                    hostApps = hostApps,
-                    memoryTelemetry = memoryTelemetry,
-                    notesFlow = notesFlow,
-                    isCompactMini = false,
-                    onSelectApp = onSelectApp,
-                    onLaunchUrl = onLaunchUrl,
-                    onBrowserUrlChanged = onBrowserUrlChanged,
-                    onInstallPlayApp = onInstallPlayApp,
-                    onUninstallPlayApp = onUninstallPlayApp,
-                    onChangePerf = onChangePerf,
-                    onTurboBoost = onTurboBoost,
-                    onUpdateWallpaper = onUpdateWallpaper,
-                    onAddNote = onAddNote,
-                    onDeleteNote = onDeleteNote,
-                    onPinAppToHome = { appId, label, url -> onPinToHomeScreen(appId, label, url) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            // Preview-Style Colorful Side Hardware Control Rail
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFF1A1F33),
-                border = BorderStroke(1.dp, Brush.verticalGradient(listOf(CyberCyan.copy(alpha = 0.5f), NeonPink.copy(alpha = 0.5f))))
-            ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                AnimatedVisibility(
+                    visible = showControlMenu,
+                    enter = scaleIn(initialScale = 0.92f) + fadeIn(),
+                    exit = scaleOut(targetScale = 0.92f) + fadeOut()
                 ) {
-                    SideHardwareButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        description = "Phone Back",
-                        tint = SkyAzure,
-                        onClick = { onSelectApp(VirtualAppId.HOME) }
-                    )
-                    SideHardwareButton(
-                        icon = Icons.Filled.Home,
-                        description = "Phone Home",
-                        tint = InfinixGreen,
-                        onClick = { onSelectApp(VirtualAppId.HOME) }
-                    )
-                    SideHardwareButton(
-                        icon = Icons.Filled.Apps,
-                        description = "App Switcher",
-                        tint = AuroraPurple,
-                        onClick = { onSelectApp(VirtualAppId.APPS) }
-                    )
-                    SideHardwareButton(
-                        icon = Icons.Filled.Sync,
-                        description = "Toggle Mirror Sync",
-                        tint = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled) InfinixGreen else Color.Gray,
-                        onClick = onToggleMirrorSync
-                    )
-                    SideHardwareButton(
-                        icon = Icons.Filled.ContentCopy,
-                        description = "Copy Phone",
-                        tint = CyberCyan,
-                        onClick = onCopyPhone
-                    )
-                    SideHardwareButton(
-                        icon = Icons.Filled.Refresh,
-                        description = "Reload / Boost",
-                        tint = SolarGold,
-                        onClick = onTurboBoost
-                    )
-                    SideHardwareButton(
-                        icon = Icons.AutoMirrored.Filled.VolumeUp,
-                        description = "System Audio / Boost",
-                        tint = Color.White,
-                        onClick = { onSelectApp(VirtualAppId.BOOST) }
-                    )
+                    Surface(
+                        color = ObsidianSurface.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(24.dp),
+                        border = BorderStroke(
+                            1.2.dp,
+                            Brush.linearGradient(listOf(brand.accentColor, AuroraPurple, CyberCyan))
+                        ),
+                        shadowElevation = 16.dp,
+                        modifier = Modifier
+                            .padding(horizontal = 24.dp)
+                            .fillMaxWidth()
+                            .clickable(enabled = false) {}
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = phone.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${phone.modelName} • ${phone.osSkin} • Isolated",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = brand.accentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = { showControlMenu = false }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Close controls",
+                                        tint = Color.LightGray
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AssistActionTile(
+                                    label = "Cloud Home",
+                                    icon = Icons.Filled.Home,
+                                    tint = InfinixGreen,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onSelectApp(VirtualAppId.HOME)
+                                    }
+                                )
+                                AssistActionTile(
+                                    label = "Transfer App",
+                                    icon = Icons.Filled.DriveFileMove,
+                                    tint = CyberCyan,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onSelectApp(VirtualAppId.PLAY_STORE)
+                                    }
+                                )
+                                AssistActionTile(
+                                    label = "Exit Fleet",
+                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                    tint = SkyAzure,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("full_phone_back_button"),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onBackToFleet()
+                                    }
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AssistActionTile(
+                                    label = "Mini Mode",
+                                    icon = Icons.Filled.DesktopWindows,
+                                    tint = AuroraPurple,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("minimize_to_mini_desktop_button"),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onMinimizeToMiniDesktop()
+                                    }
+                                )
+                                AssistActionTile(
+                                    label = "Float",
+                                    icon = Icons.Filled.PictureInPictureAlt,
+                                    tint = InfinixGreen,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("full_phone_float_outside_button"),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onFloatOutsideApp()
+                                    }
+                                )
+                                AssistActionTile(
+                                    label = "Copy Phone",
+                                    icon = Icons.Filled.ContentCopy,
+                                    tint = CyberCyan,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("full_phone_copy_button"),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onCopyPhone()
+                                    }
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AssistActionTile(
+                                    label = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled) "Sync ON" else "Sync OFF",
+                                    icon = Icons.Filled.Sync,
+                                    tint = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled) InfinixGreen else Color.Gray,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        onToggleMirrorSync()
+                                    }
+                                )
+                                AssistActionTile(
+                                    label = "Boost",
+                                    icon = Icons.Filled.Refresh,
+                                    tint = SolarGold,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onTurboBoost()
+                                    }
+                                )
+                                AssistActionTile(
+                                    label = "Pin",
+                                    icon = Icons.Filled.PushPin,
+                                    tint = RealmeAmber,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showControlMenu = false
+                                        onPinToHomeScreen(phone.activeAppId, phone.name, null)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -339,24 +394,40 @@ fun FullVirtualPhoneScreen(
 }
 
 @Composable
-private fun SideHardwareButton(
+private fun AssistActionTile(
+    label: String,
     icon: ImageVector,
-    description: String,
     tint: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+    Surface(
+        color = ObsidianBg.copy(alpha = 0.78f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(19.dp)
-        )
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

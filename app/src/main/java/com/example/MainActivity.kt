@@ -461,6 +461,12 @@ fun CloudPhoneAppRoot(
                                 phones = phones,
                                 customCloudApps = customApps,
                                 hostApps = hostApps,
+                                observeInstalledApps = viewModel::observeInstalledApps,
+                                onTransferHostApp = viewModel::transferHostAppToPhone,
+                                onOpenTransferredApp = { phoneId, url ->
+                                    viewModel.launchUrlInPhone(phoneId, url)
+                                    viewModel.bootFullScreen(phoneId)
+                                },
                                 onAddCustomApp = viewModel::addCustomCloudApp,
                                 onDeleteCustomApp = viewModel::deleteCustomCloudApp,
                                 onLaunchInMiniDesktop = viewModel::launchCustomAppInMiniDesktop,

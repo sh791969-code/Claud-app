@@ -290,10 +290,10 @@ class CloudPhoneViewModel(application: Application) : AndroidViewModel(applicati
 
     fun launchUrlInPhone(phoneId: Long, url: String) {
         viewModelScope.launch {
-            val normalized = if (url.startsWith("http://") || url.startsWith("https://")) {
-                url
-            } else {
-                "https://$url"
+            val normalized = when {
+                url.startsWith("sandbox://host/") -> url
+                url.startsWith("http://") || url.startsWith("https://") -> url
+                else -> "https://$url"
             }
             repository.launchBrowserUrl(phoneId, normalized)
         }
@@ -311,7 +311,15 @@ class CloudPhoneViewModel(application: Application) : AndroidViewModel(applicati
     fun installPlayApp(phoneId: Long, item: PlayStoreCatalogItem) {
         viewModelScope.launch {
             repository.installPlayStoreApp(phoneId, item)
-            _events.tryEmit("Installed ${item.name} on Cloud Phone")
+            _events.tryEmit("Added ${item.name} inside Cloud Phone")
+        }
+    }
+
+    fun transferHostAppToPhone(phoneId: Long, hostApp: InstalledHostApp) {
+        viewModelScope.launch {
+            val item = com.example.util.HostAppTransferHelper.toTransferItem(hostApp)
+            repository.installPlayStoreApp(phoneId, item)
+            _events.tryEmit("Transferred ${hostApp.label} to Cloud Phone (isolated)")
         }
     }
 

@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.BatteryManager
@@ -25,12 +24,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -47,7 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
@@ -56,18 +59,22 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
@@ -144,12 +151,11 @@ import com.example.ui.theme.RealmeAmber
 import com.example.ui.theme.SkyAzure
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
+import com.example.util.HostAppTransferHelper
 import com.example.util.HostMemoryTelemetry
-import com.example.util.HostTelemetryHelper
 import com.example.util.InstalledHostApp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -184,27 +190,35 @@ fun VirtualPhoneViewport(
     onAddNote: (String, String) -> Unit,
     onDeleteNote: (Long) -> Unit,
     onPinAppToHome: (String, String, String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isFullScreen: Boolean = false
 ) {
     val brand = remember(phone.brand) { DeviceBrand.fromId(phone.brand) }
     val template = remember(phone.modelId) { DeviceCatalog.findById(phone.modelId) }
     val perf = remember(phone.performanceMode) { PerformanceProfile.fromId(phone.performanceMode) }
     val activeApp = remember(phone.activeAppId) { VirtualAppId.fromId(phone.activeAppId) }
     val installedPlayApps by installedAppsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val hostAppMap = remember(hostApps) { hostApps.associateBy { it.packageName } }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0B0E))
+            .background(Color(0xFF06080E))
     ) {
-        // Subtle OLED / Android 14 Wallpaper
+        // Edge-to-edge Android 14 Wallpaper
         WallpaperBackground(
             wallpaperKey = phone.wallpaperKey,
             customUri = phone.customWallpaperUri,
             brand = brand,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(if (phone.customWallpaperUri != null) 0.78f else 0.36f)
+                .alpha(
+                    when {
+                        phone.customWallpaperUri != null -> if (activeApp == VirtualAppId.HOME) 0.92f else 0.35f
+                        activeApp == VirtualAppId.HOME -> 0.72f
+                        else -> 0.22f
+                    }
+                )
         )
 
         Box(
@@ -213,20 +227,21 @@ fun VirtualPhoneViewport(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFF0A0E1E).copy(alpha = if (activeApp == VirtualAppId.HOME) 0.45f else 0.90f),
-                            Color(0xFF090A0D).copy(alpha = if (activeApp == VirtualAppId.HOME) 0.65f else 0.94f)
+                            Color(0xFF080C1A).copy(alpha = if (activeApp == VirtualAppId.HOME) 0.28f else 0.88f),
+                            Color(0xFF070A12).copy(alpha = if (activeApp == VirtualAppId.HOME) 0.56f else 0.95f)
                         )
                     )
                 )
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Preview-style Android 14 Status Bar
+            // Android 14 Status Bar (respects real notch/status bar inset in full-screen mode)
             VirtualStatusBar(
                 phone = phone,
                 brand = brand,
                 perf = perf,
-                isCompactMini = isCompactMini
+                isCompactMini = isCompactMini,
+                isFullScreen = isFullScreen
             )
 
             Box(
@@ -240,6 +255,7 @@ fun VirtualPhoneViewport(
                         brand = brand,
                         installedPlayApps = installedPlayApps,
                         customCloudApps = customCloudApps,
+                        hostAppMap = hostAppMap,
                         isCompactMini = isCompactMini,
                         onOpenApp = onSelectApp,
                         onLaunchUrl = onLaunchUrl,
@@ -248,6 +264,7 @@ fun VirtualPhoneViewport(
                     VirtualAppId.PLAY_STORE -> VirtualPlayStoreApp(
                         brand = brand,
                         installedApps = installedPlayApps,
+                        hostApps = hostApps,
                         isCompactMini = isCompactMini,
                         onInstall = onInstallPlayApp,
                         onUninstall = onUninstallPlayApp,
@@ -272,9 +289,13 @@ fun VirtualPhoneViewport(
                         installedPlayApps = installedPlayApps,
                         customCloudApps = customCloudApps,
                         hostApps = hostApps,
+                        hostAppMap = hostAppMap,
                         isCompactMini = isCompactMini,
                         onOpenBuiltIn = onSelectApp,
                         onLaunchUrl = onLaunchUrl,
+                        onTransferHostApp = { hostApp ->
+                            onInstallPlayApp(HostAppTransferHelper.toTransferItem(hostApp))
+                        },
                         onPinWebApp = { name, url ->
                             onPinAppToHome(VirtualAppId.BROWSER.id, name, url)
                         }
@@ -289,6 +310,24 @@ fun VirtualPhoneViewport(
                     VirtualAppId.CALCULATOR -> VirtualCalculatorApp(
                         brand = brand,
                         isCompactMini = isCompactMini
+                    )
+                    VirtualAppId.CLOCK -> VirtualClockApp(
+                        brand = brand,
+                        isCompactMini = isCompactMini
+                    )
+                    VirtualAppId.CALENDAR -> VirtualCalendarApp(
+                        brand = brand,
+                        isCompactMini = isCompactMini
+                    )
+                    VirtualAppId.FILES -> VirtualFilesApp(
+                        phone = phone,
+                        brand = brand,
+                        installedApps = installedPlayApps,
+                        hostAppMap = hostAppMap,
+                        notesFlow = notesFlow,
+                        isCompactMini = isCompactMini,
+                        onOpenNotes = { onSelectApp(VirtualAppId.NOTES) },
+                        onOpenApp = { app -> onLaunchUrl(app.url) }
                     )
                     VirtualAppId.BOOST -> VirtualSystem14App(
                         phone = phone,
@@ -306,13 +345,23 @@ fun VirtualPhoneViewport(
                         isCompactMini = isCompactMini,
                         onUpdateWallpaper = onUpdateWallpaper
                     )
+                    VirtualAppId.SANDBOX_APP -> VirtualSandboxApp(
+                        phone = phone,
+                        brand = brand,
+                        installedApps = installedPlayApps,
+                        hostAppMap = hostAppMap,
+                        isCompactMini = isCompactMini,
+                        onOpenInCloudBrowser = onLaunchUrl,
+                        onBackHome = { onSelectApp(VirtualAppId.HOME) }
+                    )
                 }
             }
 
-            // Preview-style Android 14 Bottom Gesture Pill Bar
+            // Realistic Android 14 Bottom Navigation / Gesture Bar
             VirtualGestureNavBar(
                 brand = brand,
                 isCompactMini = isCompactMini,
+                isFullScreen = isFullScreen,
                 activeApp = activeApp,
                 onBack = {
                     if (activeApp != VirtualAppId.HOME) {
@@ -375,12 +424,13 @@ private fun VirtualStatusBar(
     phone: CloudPhoneEntity,
     brand: DeviceBrand,
     perf: PerformanceProfile,
-    isCompactMini: Boolean
+    isCompactMini: Boolean,
+    isFullScreen: Boolean
 ) {
     val context = LocalContext.current
     var clockText by remember { mutableStateOf("6:41") }
     val batteryPct = remember(context) {
-        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val intent = context.registerReceiver(null, IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         if (level >= 0 && scale > 0) (level * 100) / scale else 98
@@ -397,8 +447,9 @@ private fun VirtualStatusBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isFullScreen) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)
             .padding(
-                horizontal = if (isCompactMini) 10.dp else 16.dp,
+                horizontal = if (isCompactMini) 10.dp else 18.dp,
                 vertical = if (isCompactMini) 4.dp else 8.dp
             ),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,12 +525,26 @@ private fun PreviewStyleHomeLauncher(
     brand: DeviceBrand,
     installedPlayApps: List<InstalledVirtualAppEntity>,
     customCloudApps: List<CustomCloudAppEntity>,
+    hostAppMap: Map<String, InstalledHostApp>,
     isCompactMini: Boolean,
     onOpenApp: (VirtualAppId) -> Unit,
     onLaunchUrl: (String) -> Unit,
     onPinAppToHome: (String, String, String?) -> Unit
 ) {
-    val topPinnedRow = remember(phone.id) {
+    var dateText by remember { mutableStateOf("") }
+    var bigClockText by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val dFmt = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
+        val tFmt = SimpleDateFormat("h:mm", Locale.getDefault())
+        while (true) {
+            val now = Date()
+            dateText = dFmt.format(now)
+            bigClockText = tFmt.format(now)
+            delay(15_000L)
+        }
+    }
+
+    val coreApps = remember(phone.id) {
         listOf(
             PreviewLauncherApp(
                 key = "pin_gmail",
@@ -495,7 +560,7 @@ private fun PreviewStyleHomeLauncher(
                 icon = Icons.Filled.AccessTime,
                 iconTint = Color.White,
                 badgeBg = Color(0xFF3B82F6),
-                onClick = { onOpenApp(VirtualAppId.BOOST) }
+                onClick = { onOpenApp(VirtualAppId.CLOCK) }
             ),
             PreviewLauncherApp(
                 key = "pin_photos",
@@ -506,34 +571,12 @@ private fun PreviewStyleHomeLauncher(
                 onClick = { onOpenApp(VirtualAppId.WALLPAPER) }
             ),
             PreviewLauncherApp(
-                key = "pin_play",
-                label = "Play Store",
-                icon = Icons.Filled.Shop,
-                iconTint = ObsidianBg,
-                badgeBg = Color(0xFF00E676),
-                onClick = { onOpenApp(VirtualAppId.PLAY_STORE) }
-            )
-        )
-    }
-
-    val allAppsGrid = remember(phone.id) {
-        listOf(
-            PreviewLauncherApp(
-                key = "app_phone",
-                label = "Phone",
-                icon = Icons.Filled.Call,
+                key = "app_calendar",
+                label = "Calendar",
+                icon = Icons.Filled.CalendarMonth,
                 iconTint = Color.White,
-                badgeBg = Color(0xFF00C853),
-                onClick = { onOpenApp(VirtualAppId.DIALER) }
-            ),
-            PreviewLauncherApp(
-                key = "app_chrome",
-                label = "Chrome",
-                icon = Icons.Filled.Language,
-                iconTint = Color.White,
-                badgeBg = Color(0xFF2563EB),
-                onClick = { onOpenApp(VirtualAppId.BROWSER) },
-                onPin = { onPinAppToHome(VirtualAppId.BROWSER.id, "Chrome", phone.browserUrl) }
+                badgeBg = Color(0xFF0EA5E9),
+                onClick = { onOpenApp(VirtualAppId.CALENDAR) }
             ),
             PreviewLauncherApp(
                 key = "app_settings",
@@ -544,28 +587,12 @@ private fun PreviewStyleHomeLauncher(
                 onClick = { onOpenApp(VirtualAppId.BOOST) }
             ),
             PreviewLauncherApp(
-                key = "app_calendar",
-                label = "Calendar",
-                icon = Icons.Filled.CalendarMonth,
-                iconTint = Color.White,
-                badgeBg = Color(0xFF0EA5E9),
-                onClick = { onOpenApp(VirtualAppId.NOTES) }
-            ),
-            PreviewLauncherApp(
-                key = "app_camera",
-                label = "Camera",
-                icon = Icons.Filled.CameraAlt,
-                iconTint = Color.White,
-                badgeBg = Color(0xFFF59E0B),
-                onClick = { onOpenApp(VirtualAppId.WALLPAPER) }
-            ),
-            PreviewLauncherApp(
                 key = "app_files",
                 label = "Files",
                 icon = Icons.Filled.Folder,
                 iconTint = Color.White,
                 badgeBg = Color(0xFF06B6D4),
-                onClick = { onOpenApp(VirtualAppId.NOTES) }
+                onClick = { onOpenApp(VirtualAppId.FILES) }
             ),
             PreviewLauncherApp(
                 key = "app_maps",
@@ -592,6 +619,14 @@ private fun PreviewStyleHomeLauncher(
                 onClick = { onLaunchUrl("https://m.youtube.com") }
             ),
             PreviewLauncherApp(
+                key = "app_transfer",
+                label = "Transfer",
+                icon = Icons.Filled.DriveFileMove,
+                iconTint = ObsidianBg,
+                badgeBg = CyberCyan,
+                onClick = { onOpenApp(VirtualAppId.PLAY_STORE) }
+            ),
+            PreviewLauncherApp(
                 key = "app_drawer",
                 label = "All Apps",
                 icon = Icons.Filled.Apps,
@@ -602,26 +637,99 @@ private fun PreviewStyleHomeLauncher(
         )
     }
 
+    val dockApps = remember(phone.id) {
+        listOf(
+            PreviewLauncherApp(
+                key = "dock_phone",
+                label = "Phone",
+                icon = Icons.Filled.Call,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF00C853),
+                onClick = { onOpenApp(VirtualAppId.DIALER) }
+            ),
+            PreviewLauncherApp(
+                key = "dock_chrome",
+                label = "Chrome",
+                icon = Icons.Filled.Language,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF2563EB),
+                onClick = { onOpenApp(VirtualAppId.BROWSER) },
+                onPin = { onPinAppToHome(VirtualAppId.BROWSER.id, "Chrome", phone.browserUrl) }
+            ),
+            PreviewLauncherApp(
+                key = "dock_play",
+                label = "Play Store",
+                icon = Icons.Filled.Shop,
+                iconTint = ObsidianBg,
+                badgeBg = Color(0xFF00E676),
+                onClick = { onOpenApp(VirtualAppId.PLAY_STORE) }
+            ),
+            PreviewLauncherApp(
+                key = "dock_notes",
+                label = "Notes",
+                icon = Icons.Filled.EditNote,
+                iconTint = Color.White,
+                badgeBg = Color(0xFFFF9100),
+                onClick = { onOpenApp(VirtualAppId.NOTES) }
+            ),
+            PreviewLauncherApp(
+                key = "dock_camera",
+                label = "Camera",
+                icon = Icons.Filled.CameraAlt,
+                iconTint = Color.White,
+                badgeBg = Color(0xFFF59E0B),
+                onClick = { onOpenApp(VirtualAppId.WALLPAPER) }
+            )
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = if (isCompactMini) 8.dp else 14.dp)
+            .padding(horizontal = if (isCompactMini) 8.dp else 16.dp)
     ) {
-        // Google Search Pill (matches screenshot!)
+        // Real Android 14 At-a-Glance Clock Widget (hidden in tiny Mini windows)
+        if (!isCompactMini) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 10.dp)
+                    .clickable { onOpenApp(VirtualAppId.CLOCK) }
+            ) {
+                Text(
+                    text = bigClockText,
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-1).sp
+                    ),
+                    color = Color.White
+                )
+                Text(
+                    text = "$dateText  •  ${phone.osSkin}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.85f)
+                )
+            }
+        }
+
+        // Google Search Pill
         Surface(
-            color = Color(0xFF202536),
+            color = Color(0xFF1A2033).copy(alpha = 0.86f),
             shape = CircleShape,
-            border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(SkyAzure.copy(alpha = 0.5f), NeonPink.copy(alpha = 0.45f)))),
+            border = BorderStroke(
+                1.dp,
+                Brush.horizontalGradient(listOf(SkyAzure.copy(alpha = 0.45f), NeonPink.copy(alpha = 0.35f)))
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isCompactMini) 28.dp else 44.dp)
+                .height(if (isCompactMini) 28.dp else 46.dp)
                 .clip(CircleShape)
                 .clickable { onOpenApp(VirtualAppId.BROWSER) }
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (isCompactMini) 10.dp else 14.dp),
+                    .padding(horizontal = if (isCompactMini) 10.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -639,7 +747,7 @@ private fun PreviewStyleHomeLauncher(
                         Text(
                             text = "Search Google or type URL",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFBDC6DF),
+                            color = Color(0xFFD0D7EA),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -665,17 +773,17 @@ private fun PreviewStyleHomeLauncher(
             }
         }
 
-        Spacer(modifier = Modifier.height(if (isCompactMini) 8.dp else 12.dp))
+        Spacer(modifier = Modifier.height(if (isCompactMini) 8.dp else 14.dp))
 
-        // 4-Column Android 14 Circular Icon Grid (Pinned + All apps divider + Full Grid)
+        // 4-Column Android 14 App Grid (with real logos for transferred mobile apps)
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 8.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 8.dp else 16.dp),
             horizontalArrangement = Arrangement.spacedBy(if (isCompactMini) 4.dp else 8.dp),
-            contentPadding = PaddingValues(bottom = 8.dp)
+            contentPadding = PaddingValues(bottom = 10.dp)
         ) {
-            items(topPinnedRow, key = { it.key }) { item ->
+            items(coreApps, key = { it.key }) { item ->
                 CircularAndroidAppTile(
                     label = item.label,
                     icon = item.icon,
@@ -686,39 +794,32 @@ private fun PreviewStyleHomeLauncher(
                 )
             }
 
-            item(span = { GridItemSpan(4) }) {
-                Text(
-                    text = "All apps",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (isCompactMini) 8.sp else 11.sp
-                    ),
-                    color = Color(0xFF9AA0A6),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = if (isCompactMini) 1.dp else 4.dp)
-                )
+            if (installedPlayApps.isNotEmpty()) {
+                item(span = { GridItemSpan(4) }) {
+                    Text(
+                        text = "Cloud & Transferred Apps",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = if (isCompactMini) 8.sp else 11.sp
+                        ),
+                        color = brand.accentColor.copy(alpha = 0.9f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = if (isCompactMini) 1.dp else 3.dp)
+                    )
+                }
             }
 
-            items(allAppsGrid, key = { it.key }) { item ->
-                CircularAndroidAppTile(
-                    label = item.label,
-                    icon = item.icon,
-                    iconTint = item.iconTint,
-                    badgeBg = item.badgeBg,
-                    isCompactMini = isCompactMini,
-                    onClick = item.onClick
-                )
-            }
-
-            // Installed Play Store Apps rendered with circular white-ring icons
+            // Installed Play Store & Transferred Mobile Apps (shows REAL logo & REAL name)
             items(
                 installedPlayApps.filter { !it.name.equals("YouTube", ignoreCase = true) },
                 key = { "installed_circle_${it.id}" }
             ) { app ->
+                val hostMatch = HostAppTransferHelper.extractPackageName(app.appKey)?.let { hostAppMap[it] }
                 CircularWebBadgeTile(
                     name = app.name,
                     badgeColor = Color(app.badgeColorHex),
+                    hostApp = hostMatch,
                     isCompactMini = isCompactMini,
                     onClick = { onLaunchUrl(app.url) }
                 )
@@ -735,9 +836,53 @@ private fun PreviewStyleHomeLauncher(
                 CircularWebBadgeTile(
                     name = app.name,
                     badgeColor = Color(app.badgeColorHex),
+                    hostApp = null,
                     isCompactMini = isCompactMini,
                     onClick = { onLaunchUrl(app.url) }
                 )
+            }
+        }
+
+        // Pinned Android 14 Bottom Dock
+        Surface(
+            color = Color(0xFF0E1322).copy(alpha = 0.72f),
+            shape = RoundedCornerShape(if (isCompactMini) 14.dp else 24.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = if (isCompactMini) 4.dp else 10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isCompactMini) 6.dp else 10.dp, vertical = if (isCompactMini) 5.dp else 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dockApps.forEach { dock ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = dock.onClick)
+                            .padding(horizontal = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (isCompactMini) 26.dp else 46.dp)
+                                .clip(CircleShape)
+                                .background(dock.badgeBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = dock.icon,
+                                contentDescription = dock.label,
+                                tint = dock.iconTint,
+                                modifier = Modifier.size(if (isCompactMini) 15.dp else 24.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -755,13 +900,13 @@ private fun CircularAndroidAppTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 2.dp)
+            .padding(vertical = 2.dp, horizontal = 2.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(if (isCompactMini) 32.dp else 50.dp)
+                .size(if (isCompactMini) 32.dp else 54.dp)
                 .clip(CircleShape)
                 .background(badgeBg),
             contentAlignment = Alignment.Center
@@ -777,10 +922,11 @@ private fun CircularAndroidAppTile(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = if (isCompactMini) 7.5.sp else 11.sp
+                fontSize = if (isCompactMini) 7.5.sp else 11.sp,
+                lineHeight = if (isCompactMini) 9.sp else 13.sp
             ),
-            color = Color(0xFFE8EAED),
-            maxLines = 1,
+            color = Color(0xFFF1F3F4),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
@@ -791,39 +937,32 @@ private fun CircularAndroidAppTile(
 private fun CircularWebBadgeTile(
     name: String,
     badgeColor: Color,
+    hostApp: InstalledHostApp?,
     isCompactMini: Boolean,
     onClick: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 2.dp)
+            .padding(vertical = 2.dp, horizontal = 2.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(if (isCompactMini) 32.dp else 50.dp)
-                .clip(CircleShape)
-                .background(Color.White)
-                .border(1.5.dp, badgeColor, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = name.take(2).uppercase(),
-                style = if (isCompactMini) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
-                color = badgeColor,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
+        HostAppIcon(
+            hostApp = hostApp,
+            fallbackLabel = name,
+            fallbackColor = badgeColor,
+            size = if (isCompactMini) 32.dp else 54.dp
+        )
         Spacer(modifier = Modifier.height(if (isCompactMini) 2.dp else 5.dp))
         Text(
             text = name,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = if (isCompactMini) 7.5.sp else 11.sp
+                fontSize = if (isCompactMini) 7.5.sp else 11.sp,
+                lineHeight = if (isCompactMini) 9.sp else 13.sp
             ),
-            color = Color(0xFFE8EAED),
-            maxLines = 1,
+            color = Color(0xFFF1F3F4),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
@@ -834,6 +973,7 @@ private fun CircularWebBadgeTile(
 private fun VirtualGestureNavBar(
     brand: DeviceBrand,
     isCompactMini: Boolean,
+    isFullScreen: Boolean,
     activeApp: VirtualAppId,
     onBack: () -> Unit,
     onHome: () -> Unit,
@@ -842,38 +982,58 @@ private fun VirtualGestureNavBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.55f))
-            .padding(vertical = if (isCompactMini) 4.dp else 7.dp, horizontal = 12.dp),
+            .background(Color.Black.copy(alpha = if (activeApp == VirtualAppId.HOME) 0.42f else 0.78f))
+            .then(if (isFullScreen) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
+            .padding(vertical = if (isCompactMini) 4.dp else 8.dp, horizontal = 22.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back",
-            tint = if (activeApp == VirtualAppId.HOME) Color.Gray else Color.White,
-            modifier = Modifier
-                .size(if (isCompactMini) 14.dp else 18.dp)
-                .clickable(onClick = onBack)
-        )
-
-        // Android 14 Gesture Pill
         Box(
             modifier = Modifier
-                .width(if (isCompactMini) 56.dp else 108.dp)
-                .height(if (isCompactMini) 3.dp else 4.dp)
+                .size(if (isCompactMini) 24.dp else 44.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.9f))
-                .clickable(onClick = onHome)
-        )
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = if (activeApp == VirtualAppId.HOME) Color.Gray else Color.White,
+                modifier = Modifier.size(if (isCompactMini) 14.dp else 20.dp)
+            )
+        }
 
-        Icon(
-            imageVector = Icons.Filled.Apps,
-            contentDescription = "All Apps",
-            tint = brand.accentColor,
+        // Android 14 Gesture Pill (Tap for Home)
+        Box(
             modifier = Modifier
-                .size(if (isCompactMini) 14.dp else 18.dp)
-                .clickable(onClick = onRecents)
-        )
+                .width(if (isCompactMini) 64.dp else 118.dp)
+                .height(if (isCompactMini) 18.dp else 32.dp)
+                .clickable(onClick = onHome),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(if (isCompactMini) 56.dp else 108.dp)
+                    .height(if (isCompactMini) 3.dp else 4.5.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.92f))
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(if (isCompactMini) 24.dp else 44.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onRecents),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Apps,
+                contentDescription = "All Apps",
+                tint = brand.accentColor,
+                modifier = Modifier.size(if (isCompactMini) 14.dp else 20.dp)
+            )
+        }
     }
 }
 
@@ -881,18 +1041,19 @@ private fun VirtualGestureNavBar(
 private fun VirtualPlayStoreApp(
     brand: DeviceBrand,
     installedApps: List<InstalledVirtualAppEntity>,
+    hostApps: List<InstalledHostApp>,
     isCompactMini: Boolean,
     onInstall: (PlayStoreCatalogItem) -> Unit,
     onUninstall: (String) -> Unit,
     onOpenAppUrl: (String) -> Unit
 ) {
-    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Cloud Store, 1 = From Mobile
     var selectedCategory by remember { mutableStateOf("All") }
     val categories = listOf("All", "Social", "Video", "Games", "Productivity")
 
     val installedKeys = remember(installedApps) { installedApps.map { it.appKey }.toSet() }
-    val filtered = remember(query, selectedCategory) {
+    val filteredCatalog = remember(query, selectedCategory) {
         DeviceCatalog.playStoreCatalog.filter { item ->
             val matchesQuery = query.isBlank() ||
                 item.name.contains(query, ignoreCase = true) ||
@@ -900,6 +1061,13 @@ private fun VirtualPlayStoreApp(
             val matchesCat = selectedCategory == "All" ||
                 item.category.equals(selectedCategory, ignoreCase = true)
             matchesQuery && matchesCat
+        }
+    }
+    val filteredHostApps = remember(hostApps, query) {
+        hostApps.filter {
+            query.isBlank() ||
+                it.label.contains(query, ignoreCase = true) ||
+                it.packageName.contains(query, ignoreCase = true)
         }
     }
 
@@ -930,36 +1098,62 @@ private fun VirtualPlayStoreApp(
                     fontWeight = FontWeight.Bold
                 )
             }
+            // Opens Play Store strictly INSIDE Cloud Phone Browser (never leaves to host app)
             Surface(
                 color = ObsidianSurfaceVariant,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }
+                    .clickable { onOpenAppUrl("https://play.google.com/store/apps") }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(
+                        imageVector = Icons.Filled.Language,
+                        contentDescription = "Open Web Store inside Cloud",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isCompactMini) "Store" else "Google Play",
+                        text = if (isCompactMini) "Web" else "Cloud Web",
                         style = MaterialTheme.typography.labelSmall,
                         color = CyberCyan
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = "Open Google Play",
-                        tint = CyberCyan,
-                        modifier = Modifier.size(11.dp)
-                    )
+                }
+            }
+        }
+
+        // Switch between Store Catalog and Transfer from Mobile
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Cloud Store" to 0, "From Mobile (${hostApps.size})" to 1).forEach { (label, idx) ->
+                val selected = activeTab == idx
+                Surface(
+                    color = if (selected) brand.accentColor else ObsidianSurfaceVariant,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { activeTab = idx }
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = if (isCompactMini) 6.dp else 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) ObsidianBg else Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -969,7 +1163,7 @@ private fun VirtualPlayStoreApp(
             onValueChange = { query = it },
             placeholder = {
                 Text(
-                    "Search apps & games...",
+                    if (activeTab == 0) "Search cloud apps & games..." else "Search mobile apps to transfer...",
                     fontSize = if (isCompactMini) 10.sp else 13.sp
                 )
             },
@@ -982,86 +1176,206 @@ private fun VirtualPlayStoreApp(
                 .testTag("play_store_search")
         )
 
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(categories) { cat ->
-                val selected = selectedCategory == cat
-                Surface(
-                    color = if (selected) Color(0xFF00E676) else ObsidianSurfaceVariant,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { selectedCategory = cat }
+        if (activeTab == 0) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(categories) { cat ->
+                    val selected = selectedCategory == cat
+                    Surface(
+                        color = if (selected) Color(0xFF00E676) else ObsidianSurfaceVariant,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { selectedCategory = cat }
+                    ) {
+                        Text(
+                            text = cat,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) ObsidianBg else Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 8.dp)
+            ) {
+                items(filteredCatalog, key = { it.appKey }) { item ->
+                    val isInstalled = installedKeys.contains(item.appKey)
+                    val badge = Color(item.badgeColorHex)
+                    Surface(
+                        color = ObsidianSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isInstalled) Color(0xFF00E676).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(if (isCompactMini) 7.dp else 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isCompactMini) 32.dp else 44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .border(1.5.dp, badge, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = item.name.take(2).uppercase(),
+                                    color = badge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    style = if (isCompactMini) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.name,
+                                    color = Color.White,
+                                    style = if (isCompactMini) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${item.category} • ${item.rating} • ${item.sizeLabel}",
+                                    color = Color.LightGray,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 8.sp else 10.sp),
+                                    maxLines = 1
+                                )
+                            }
+                            if (isInstalled) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Surface(
+                                        color = brand.accentColor,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onOpenAppUrl(item.url) }
+                                    ) {
+                                        Text(
+                                            text = "Open",
+                                            color = ObsidianBg,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                    if (!isCompactMini) {
+                                        IconButton(
+                                            onClick = { onUninstall(item.appKey) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Delete,
+                                                contentDescription = "Uninstall ${item.name}",
+                                                tint = Color(0xFFFF6B6B),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    color = Color(0xFF00E676),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onInstall(item) }
+                                        .testTag("install_${item.appKey}")
+                                ) {
+                                    Text(
+                                        text = "Install",
+                                        color = ObsidianBg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Surface(
+                color = InfinixGreen.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, InfinixGreen.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = InfinixGreen, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = cat,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) ObsidianBg else Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        text = "Transferred apps keep real name & logo inside Cloud Phone and NEVER open your real phone app.",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 8.sp else 10.5.sp),
+                        color = Color.White
                     )
                 }
             }
-        }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 8.dp)
-        ) {
-            items(filtered, key = { it.appKey }) { item ->
-                val isInstalled = installedKeys.contains(item.appKey)
-                val badge = Color(item.badgeColorHex)
-                Surface(
-                    color = ObsidianSurface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isInstalled) Color(0xFF00E676).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(if (isCompactMini) 7.dp else 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 8.dp)
+            ) {
+                items(filteredHostApps, key = { "transfer_${it.packageName}" }) { hostApp ->
+                    val appKey = HostAppTransferHelper.appKeyForHost(hostApp.packageName)
+                    val isAdded = installedKeys.contains(appKey)
+                    val targetUrl = remember(hostApp.packageName, hostApp.label) {
+                        HostAppTransferHelper.resolveCloudUrl(hostApp.packageName, hostApp.label)
+                    }
+                    Surface(
+                        color = ObsidianSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isAdded) InfinixGreen.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isCompactMini) 32.dp else 44.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .border(1.5.dp, badge, CircleShape),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(if (isCompactMini) 7.dp else 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = item.name.take(2).uppercase(),
-                                color = badge,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = if (isCompactMini) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium
+                            HostAppIcon(
+                                hostApp = hostApp,
+                                fallbackLabel = hostApp.label,
+                                fallbackColor = CyberCyan,
+                                size = if (isCompactMini) 32.dp else 44.dp
                             )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                color = Color.White,
-                                style = if (isCompactMini) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${item.category} • ${item.rating} • ${item.sizeLabel}",
-                                color = Color.LightGray,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 8.sp else 10.sp),
-                                maxLines = 1
-                            )
-                        }
-                        if (isInstalled) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = hostApp.label,
+                                    color = Color.White,
+                                    style = if (isCompactMini) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isAdded) "Added • Isolated in Cloud" else hostApp.packageName,
+                                    color = if (isAdded) InfinixGreen else Color.Gray,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 8.sp else 10.sp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (isAdded) {
                                 Surface(
                                     color = brand.accentColor,
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onOpenAppUrl(item.url) }
+                                        .clickable { onOpenAppUrl(targetUrl) }
                                 ) {
                                     Text(
                                         text = "Open",
@@ -1071,36 +1385,22 @@ private fun VirtualPlayStoreApp(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                     )
                                 }
-                                if (!isCompactMini) {
-                                    IconButton(
-                                        onClick = { onUninstall(item.appKey) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Delete,
-                                            contentDescription = "Uninstall ${item.name}",
-                                            tint = Color(0xFFFF6B6B),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                            } else {
+                                Surface(
+                                    color = CyberCyan,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onInstall(HostAppTransferHelper.toTransferItem(hostApp)) }
+                                ) {
+                                    Text(
+                                        text = "Transfer",
+                                        color = ObsidianBg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
                                 }
-                            }
-                        } else {
-                            Surface(
-                                color = Color(0xFF00E676),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onInstall(item) }
-                                    .testTag("install_${item.appKey}")
-                            ) {
-                                Text(
-                                    text = "Install",
-                                    color = ObsidianBg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                )
                             }
                         }
                     }
@@ -1116,8 +1416,128 @@ private fun VirtualDialerApp(
     brand: DeviceBrand,
     isCompactMini: Boolean
 ) {
-    val context = LocalContext.current
     var number by remember(phone.id) { mutableStateOf("") }
+    var isCalling by remember(phone.id) { mutableStateOf(false) }
+    var callSeconds by remember(phone.id) { mutableIntStateOf(0) }
+    var isMuted by remember(phone.id) { mutableStateOf(false) }
+    var isSpeaker by remember(phone.id) { mutableStateOf(false) }
+
+    LaunchedEffect(isCalling) {
+        if (isCalling) {
+            callSeconds = 0
+            while (isCalling) {
+                delay(1000L)
+                callSeconds += 1
+            }
+        }
+    }
+
+    if (isCalling) {
+        // 100% In-Cloud Call Screen — NEVER opens host phone dialer!
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF0A1428), brand.accentColor.copy(alpha = 0.16f), Color(0xFF070A12))
+                    )
+                )
+                .padding(if (isCompactMini) 12.dp else 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(modifier = Modifier.height(if (isCompactMini) 8.dp else 28.dp))
+                Surface(
+                    color = brand.accentColor.copy(alpha = 0.2f),
+                    shape = CircleShape,
+                    modifier = Modifier.size(if (isCompactMini) 48.dp else 84.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Call,
+                            contentDescription = null,
+                            tint = brand.accentColor,
+                            modifier = Modifier.size(if (isCompactMini) 24.dp else 40.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = number,
+                    style = if (isCompactMini) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Cloud Line • %02d:%02d".format(callSeconds / 60, callSeconds % 60),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = InfinixGreen
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Isolated inside ${phone.name}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = if (isMuted) CyberCyan else ObsidianSurfaceVariant,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(if (isCompactMini) 40.dp else 56.dp)
+                        .clip(CircleShape)
+                        .clickable { isMuted = !isMuted }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                            contentDescription = "Mute",
+                            tint = if (isMuted) ObsidianBg else Color.White
+                        )
+                    }
+                }
+                Surface(
+                    color = CoralRose,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(if (isCompactMini) 48.dp else 66.dp)
+                        .clip(CircleShape)
+                        .clickable { isCalling = false }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.CallEnd,
+                            contentDescription = "End Call",
+                            tint = Color.White,
+                            modifier = Modifier.size(if (isCompactMini) 24.dp else 30.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = if (isSpeaker) InfinixGreen else ObsidianSurfaceVariant,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(if (isCompactMini) 40.dp else 56.dp)
+                        .clip(CircleShape)
+                        .clickable { isSpeaker = !isSpeaker }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Speaker",
+                            tint = if (isSpeaker) ObsidianBg else Color.White
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val keys = listOf(
         listOf("1", "2", "3"),
         listOf("4", "5", "6"),
@@ -1128,7 +1548,7 @@ private fun VirtualDialerApp(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(if (isCompactMini) 8.dp else 14.dp),
+            .padding(if (isCompactMini) 8.dp else 16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Surface(
@@ -1140,52 +1560,52 @@ private fun VirtualDialerApp(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = if (isCompactMini) 6.dp else 12.dp),
+                    .padding(horizontal = 12.dp, vertical = if (isCompactMini) 6.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = number.ifEmpty { "Enter phone number" },
+                    text = number.ifEmpty { "Enter number" },
                     style = if (isCompactMini) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                     color = if (number.isEmpty()) Color.Gray else Color.White,
                     maxLines = 1
                 )
                 IconButton(
                     onClick = { if (number.isNotEmpty()) number = number.dropLast(1) },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Backspace,
                         contentDescription = "Backspace",
                         tint = CoralRose,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 4.dp else 8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 4.dp else 10.dp)) {
             keys.forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(if (isCompactMini) 5.dp else 10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactMini) 5.dp else 12.dp)
                 ) {
                     row.forEach { digit ->
                         Surface(
                             color = ObsidianSurfaceVariant,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, SkyAzure.copy(alpha = 0.25f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(if (isCompactMini) 30.dp else 46.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .height(if (isCompactMini) 30.dp else 54.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable { if (number.length < 18) number += digit }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = digit,
                                     color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1198,21 +1618,18 @@ private fun VirtualDialerApp(
         Button(
             onClick = {
                 if (number.isNotBlank()) {
-                    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    runCatching { context.startActivity(dialIntent) }
+                    isCalling = true
                 }
             },
             enabled = number.isNotBlank(),
             colors = ButtonDefaults.buttonColors(containerColor = InfinixGreen),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isCompactMini) 34.dp else 48.dp)
+                .height(if (isCompactMini) 34.dp else 52.dp)
         ) {
-            Icon(Icons.Filled.Call, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.Call, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Call", color = ObsidianBg, fontWeight = FontWeight.Bold)
+            Text("Call Inside Cloud", color = ObsidianBg, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1233,6 +1650,7 @@ private fun VirtualBrowserApp(
     var loadProgress by remember(phone.id) { mutableIntStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
+    var blockedNotice by remember(phone.id) { mutableStateOf<String?>(null) }
 
     val webView = remember(phone.id) {
         WebView(context).apply {
@@ -1262,13 +1680,16 @@ private fun VirtualBrowserApp(
                 ): Boolean {
                     val target = request?.url?.toString() ?: return false
                     return if (target.startsWith("http://") || target.startsWith("https://")) {
+                        blockedNotice = null
                         false
                     } else {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(target))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                        // NEVER launch host phone apps from inside Cloud Phone!
+                        val fallback = HostAppTransferHelper.extractIntentFallbackUrl(target)
+                        if (fallback != null) {
+                            blockedNotice = null
+                            view?.loadUrl(fallback)
+                        } else {
+                            blockedNotice = "Blocked external redirect — staying inside Cloud Phone"
                         }
                         true
                     }
@@ -1412,6 +1833,37 @@ private fun VirtualBrowserApp(
             )
         }
 
+        if (blockedNotice != null) {
+            Surface(
+                color = InfinixGreen.copy(alpha = 0.18f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = blockedNotice!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinixGreen,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "OK",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable { blockedNotice = null }
+                            .padding(horizontal = 6.dp)
+                    )
+                }
+            }
+        }
+
         AndroidView(
             factory = { webView },
             modifier = Modifier
@@ -1426,12 +1878,14 @@ private fun VirtualAppDrawer(
     installedPlayApps: List<InstalledVirtualAppEntity>,
     customCloudApps: List<CustomCloudAppEntity>,
     hostApps: List<InstalledHostApp>,
+    hostAppMap: Map<String, InstalledHostApp>,
     isCompactMini: Boolean,
     onOpenBuiltIn: (VirtualAppId) -> Unit,
     onLaunchUrl: (String) -> Unit,
+    onTransferHostApp: (InstalledHostApp) -> Unit,
     onPinWebApp: (String, String) -> Unit
 ) {
-    val context = LocalContext.current
+    val installedKeys = remember(installedPlayApps) { installedPlayApps.map { it.appKey }.toSet() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(if (isCompactMini) 8.dp else 14.dp),
@@ -1444,9 +1898,12 @@ private fun VirtualAppDrawer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Installed Apps (${installedPlayApps.size})",
+                    text = "Cloud & Transferred Apps (${installedPlayApps.size})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFF00E676)
+                    color = Color(0xFF00E676),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(
                     onClick = { onOpenBuiltIn(VirtualAppId.PLAY_STORE) },
@@ -1454,12 +1911,13 @@ private fun VirtualAppDrawer(
                 ) {
                     Icon(Icons.Filled.Shop, contentDescription = null, tint = Color(0xFF00E676), modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Play Store", style = MaterialTheme.typography.labelSmall, color = Color(0xFF00E676))
+                    Text("Store", style = MaterialTheme.typography.labelSmall, color = Color(0xFF00E676))
                 }
             }
         }
 
         items(installedPlayApps, key = { "drawer_play_${it.id}" }) { app ->
+            val hostMatch = HostAppTransferHelper.extractPackageName(app.appKey)?.let { hostAppMap[it] }
             Surface(
                 color = ObsidianSurface.copy(alpha = 0.92f),
                 shape = RoundedCornerShape(12.dp),
@@ -1471,35 +1929,31 @@ private fun VirtualAppDrawer(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .border(1.5.dp, Color(app.badgeColorHex), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = app.name.take(2).uppercase(),
-                            color = Color(app.badgeColorHex),
-                            fontWeight = FontWeight.ExtraBold,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
+                    HostAppIcon(
+                        hostApp = hostMatch,
+                        fallbackLabel = app.name,
+                        fallbackColor = Color(app.badgeColorHex),
+                        size = 36.dp
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(app.name, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                        Text(app.category, color = Color.Gray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(app.name, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (hostMatch != null) "Transferred • Isolated in Cloud" else app.category,
+                            color = if (hostMatch != null) InfinixGreen else Color.Gray,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
                     }
                     IconButton(
                         onClick = { onPinWebApp(app.name, app.url) },
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PushPin,
                             contentDescription = "Pin ${app.name} to Home",
                             tint = RealmeAmber,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -1527,21 +1981,12 @@ private fun VirtualAppDrawer(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .border(1.5.dp, Color(app.badgeColorHex), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = app.name.take(2).uppercase(),
-                                color = Color(app.badgeColorHex),
-                                fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
+                        HostAppIcon(
+                            hostApp = null,
+                            fallbackLabel = app.name,
+                            fallbackColor = Color(app.badgeColorHex),
+                            size = 34.dp
+                        )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(app.name, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
@@ -1549,13 +1994,13 @@ private fun VirtualAppDrawer(
                         }
                         IconButton(
                             onClick = { onPinWebApp(app.name, app.url) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PushPin,
                                 contentDescription = "Pin ${app.name} to Home",
                                 tint = RealmeAmber,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -1565,29 +2010,49 @@ private fun VirtualAppDrawer(
 
         item {
             Spacer(modifier = Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.DriveFileMove, contentDescription = null, tint = InfinixGreen, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Transfer from Mobile (${hostApps.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = InfinixGreen
+                )
+            }
             Text(
-                text = "Host Device Apps (${hostApps.size})",
-                style = MaterialTheme.typography.titleMedium,
-                color = InfinixGreen
+                text = "Tap Transfer to copy real name & logo inside Cloud Phone. Never opens your real phone app.",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
             )
         }
-        items(hostApps.take(15), key = { it.packageName }) { hostApp ->
+        items(hostApps.take(25), key = { it.packageName }) { hostApp ->
+            val appKey = HostAppTransferHelper.appKeyForHost(hostApp.packageName)
+            val isAdded = installedKeys.contains(appKey)
+            val targetUrl = remember(hostApp.packageName, hostApp.label) {
+                HostAppTransferHelper.resolveCloudUrl(hostApp.packageName, hostApp.label)
+            }
             Surface(
-                color = ObsidianSurfaceVariant.copy(alpha = 0.7f),
+                color = ObsidianSurfaceVariant.copy(alpha = 0.78f),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { HostTelemetryHelper.launchHostApp(context, hostApp.packageName) }
+                    .clickable {
+                        if (isAdded) {
+                            onLaunchUrl(targetUrl)
+                        } else {
+                            onTransferHostApp(hostApp)
+                        }
+                    }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        tint = InfinixGreen,
-                        modifier = Modifier.size(18.dp)
+                    HostAppIcon(
+                        hostApp = hostApp,
+                        fallbackLabel = hostApp.label,
+                        fallbackColor = InfinixGreen,
+                        size = 34.dp
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -1599,9 +2064,10 @@ private fun VirtualAppDrawer(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "LAUNCH",
+                        text = if (isAdded) "OPEN CLOUD" else "TRANSFER",
                         style = MaterialTheme.typography.labelSmall,
-                        color = CyberCyan
+                        color = if (isAdded) InfinixGreen else CyberCyan,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

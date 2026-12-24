@@ -332,10 +332,21 @@ class CloudPhoneRepository(
     suspend fun launchBrowserUrl(phoneId: Long, url: String) {
         val phone = phoneDao.getPhoneById(phoneId)
         val groupId = phone?.syncGroupId
-        if (phone != null && phone.isMirrorSyncEnabled && !groupId.isNullOrBlank()) {
-            phoneDao.launchBrowserUrlForSyncGroup(groupId, url)
+        val isSandbox = url.startsWith("sandbox://host/")
+        if (isSandbox) {
+            if (phone != null && phone.isMirrorSyncEnabled && !groupId.isNullOrBlank()) {
+                phoneDao.updateBrowserUrlOnlyForSyncGroup(groupId, url)
+                phoneDao.updateActiveAppForSyncGroup(groupId, "sandbox_app")
+            } else {
+                phoneDao.updateBrowserUrlOnly(phoneId, url)
+                phoneDao.updateActiveApp(phoneId, "sandbox_app")
+            }
         } else {
-            phoneDao.launchBrowserUrl(phoneId, url)
+            if (phone != null && phone.isMirrorSyncEnabled && !groupId.isNullOrBlank()) {
+                phoneDao.launchBrowserUrlForSyncGroup(groupId, url)
+            } else {
+                phoneDao.launchBrowserUrl(phoneId, url)
+            }
         }
     }
 

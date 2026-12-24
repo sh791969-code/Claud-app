@@ -78,8 +78,12 @@ enum class VirtualAppId(val id: String, val label: String) {
     APPS("apps", "Apps"),
     NOTES("notes", "Notes"),
     CALCULATOR("calc", "Calculator"),
+    CLOCK("clock", "Clock"),
+    CALENDAR("calendar", "Calendar"),
+    FILES("files", "Files"),
     BOOST("boost", "Settings"),
-    WALLPAPER("wallpaper", "Themes");
+    WALLPAPER("wallpaper", "Themes"),
+    SANDBOX_APP("sandbox_app", "Cloud App");
 
     companion object {
         fun fromId(id: String): VirtualAppId =
