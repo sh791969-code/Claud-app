@@ -1,0 +1,2740 @@
+package com.example.ui.components
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.BatteryManager
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BatteryFull
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shop
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.model.CloudNoteEntity
+import com.example.data.model.CloudOtpMessageEntity
+import com.example.data.model.CloudPhoneEntity
+import com.example.data.model.CountryCatalog
+import com.example.data.model.CountryProfile
+import com.example.data.model.CustomCloudAppEntity
+import com.example.data.model.DeviceBrand
+import com.example.data.model.DeviceCatalog
+import com.example.data.model.InstalledVirtualAppEntity
+import com.example.data.model.NumberRangeOption
+import com.example.data.model.PerformanceProfile
+import com.example.data.model.PlayStoreCatalogItem
+import com.example.data.model.VirtualAppId
+import com.example.ui.theme.AuroraPurple
+import com.example.ui.theme.CoralRose
+import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.EmeraldMint
+import com.example.ui.theme.InfinixGreen
+import com.example.ui.theme.NeonPink
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.ObsidianCardBorder
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianSurfaceVariant
+import com.example.ui.theme.RealmeAmber
+import com.example.ui.theme.SkyAzure
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.TextSecondary
+import com.example.util.HostMemoryTelemetry
+import com.example.util.HostTelemetryHelper
+import com.example.util.InstalledHostApp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class PreviewLauncherApp(
+    val key: String,
+    val label: String,
+    val icon: ImageVector,
+    val iconTint: Color,
+    val badgeBg: Color = Color.White,
+    val onClick: () -> Unit,
+    val onPin: (() -> Unit)? = null
+)
+
+@Composable
+fun VirtualPhoneViewport(
+    phone: CloudPhoneEntity,
+    customCloudApps: List<CustomCloudAppEntity>,
+    installedAppsFlow: Flow<List<InstalledVirtualAppEntity>>,
+    hostApps: List<InstalledHostApp>,
+    memoryTelemetry: HostMemoryTelemetry,
+    notesFlow: Flow<List<CloudNoteEntity>>,
+    otpMessagesFlow: Flow<List<CloudOtpMessageEntity>> = flowOf(emptyList()),
+    isCompactMini: Boolean,
+    onSelectApp: (VirtualAppId) -> Unit,
+    onLaunchUrl: (String) -> Unit,
+    onBrowserUrlChanged: (String) -> Unit,
+    onInstallPlayApp: (PlayStoreCatalogItem) -> Unit,
+    onUninstallPlayApp: (String) -> Unit,
+    onChangePerf: (PerformanceProfile) -> Unit,
+    onTurboBoost: () -> Unit,
+    onUpdateWallpaper: (String, String?) -> Unit,
+    onAddNote: (String, String) -> Unit,
+    onDeleteNote: (Long) -> Unit,
+    onPinAppToHome: (String, String, String?) -> Unit,
+    onChangeCountryAndRange: (CountryProfile, NumberRangeOption) -> Unit = { _, _ -> },
+    onRegenerateNumber: () -> Unit = {},
+    onSendAccountOtp: (String, String) -> Unit = { _, _ -> },
+    onVerifyAccountOtp: (String) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val brand = remember(phone.brand) { DeviceBrand.fromId(phone.brand) }
+    val country = remember(phone.countryCode) { CountryCatalog.findByCode(phone.countryCode) }
+    val template = remember(phone.modelId) { DeviceCatalog.findById(phone.modelId) }
+    val perf = remember(phone.performanceMode) { PerformanceProfile.fromId(phone.performanceMode) }
+    val activeApp = remember(phone.activeAppId) { VirtualAppId.fromId(phone.activeAppId) }
+    val installedPlayApps by installedAppsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val otpMessages by otpMessagesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0B0E))
+    ) {
+        // Subtle OLED / Android 14 Wallpaper
+        WallpaperBackground(
+            wallpaperKey = phone.wallpaperKey,
+            customUri = phone.customWallpaperUri,
+            brand = brand,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (phone.customWallpaperUri != null) 0.78f else 0.36f)
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0A0E1E).copy(alpha = if (activeApp == VirtualAppId.HOME) 0.45f else 0.90f),
+                            Color(0xFF090A0D).copy(alpha = if (activeApp == VirtualAppId.HOME) 0.65f else 0.94f)
+                        )
+                    )
+                )
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Preview-style Android 14 Status Bar with Country Flag
+            VirtualStatusBar(
+                phone = phone,
+                country = country,
+                brand = brand,
+                perf = perf,
+                isCompactMini = isCompactMini
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when (activeApp) {
+                    VirtualAppId.HOME -> PreviewStyleHomeLauncher(
+                        phone = phone,
+                        country = country,
+                        brand = brand,
+                        installedPlayApps = installedPlayApps,
+                        customCloudApps = customCloudApps,
+                        otpCount = otpMessages.size,
+                        isCompactMini = isCompactMini,
+                        onOpenApp = onSelectApp,
+                        onLaunchUrl = onLaunchUrl,
+                        onPinAppToHome = onPinAppToHome
+                    )
+                    VirtualAppId.PLAY_STORE -> VirtualPlayStoreApp(
+                        brand = brand,
+                        installedApps = installedPlayApps,
+                        isCompactMini = isCompactMini,
+                        onInstall = onInstallPlayApp,
+                        onUninstall = onUninstallPlayApp,
+                        onOpenAppUrl = onLaunchUrl
+                    )
+                    VirtualAppId.BROWSER -> VirtualBrowserApp(
+                        phone = phone,
+                        country = country,
+                        latestOtp = otpMessages.firstOrNull()?.otpCode,
+                        userAgent = template.userAgent,
+                        isCompactMini = isCompactMini,
+                        onUrlCommitted = onLaunchUrl,
+                        onUrlVisited = onBrowserUrlChanged,
+                        onPinCurrentSite = { title, url ->
+                            onPinAppToHome(VirtualAppId.BROWSER.id, title, url)
+                        }
+                    )
+                    VirtualAppId.DIALER -> VirtualDialerApp(
+                        phone = phone,
+                        country = country,
+                        brand = brand,
+                        isCompactMini = isCompactMini,
+                        onOpenSimOtp = { onSelectApp(VirtualAppId.MESSAGES) }
+                    )
+                    VirtualAppId.MESSAGES -> VirtualMessagesOtpApp(
+                        phone = phone,
+                        country = country,
+                        brand = brand,
+                        otpMessages = otpMessages,
+                        isCompactMini = isCompactMini,
+                        onChangeCountryAndRange = onChangeCountryAndRange,
+                        onRegenerateNumber = onRegenerateNumber,
+                        onSendAccountOtp = onSendAccountOtp,
+                        onVerifyAccountOtp = onVerifyAccountOtp
+                    )
+                    VirtualAppId.APPS -> VirtualAppDrawer(
+                        installedPlayApps = installedPlayApps,
+                        customCloudApps = customCloudApps,
+                        hostApps = hostApps,
+                        isCompactMini = isCompactMini,
+                        onOpenBuiltIn = onSelectApp,
+                        onLaunchUrl = onLaunchUrl,
+                        onPinWebApp = { name, url ->
+                            onPinAppToHome(VirtualAppId.BROWSER.id, name, url)
+                        }
+                    )
+                    VirtualAppId.NOTES -> VirtualNotesApp(
+                        notesFlow = notesFlow,
+                        brand = brand,
+                        isCompactMini = isCompactMini,
+                        onAddNote = onAddNote,
+                        onDeleteNote = onDeleteNote
+                    )
+                    VirtualAppId.CALCULATOR -> VirtualCalculatorApp(
+                        brand = brand,
+                        isCompactMini = isCompactMini
+                    )
+                    VirtualAppId.BOOST -> VirtualSystem14App(
+                        phone = phone,
+                        country = country,
+                        brand = brand,
+                        templateChipset = template.chipset,
+                        perf = perf,
+                        memoryTelemetry = memoryTelemetry,
+                        isCompactMini = isCompactMini,
+                        onChangePerf = onChangePerf,
+                        onTurboBoost = onTurboBoost,
+                        onOpenAccountSim = { onSelectApp(VirtualAppId.MESSAGES) }
+                    )
+                    VirtualAppId.WALLPAPER -> VirtualWallpaperApp(
+                        phone = phone,
+                        brand = brand,
+                        isCompactMini = isCompactMini,
+                        onUpdateWallpaper = onUpdateWallpaper
+                    )
+                }
+            }
+
+            // Preview-style Android 14 Bottom Gesture Pill Bar
+            VirtualGestureNavBar(
+                brand = brand,
+                isCompactMini = isCompactMini,
+                activeApp = activeApp,
+                onBack = {
+                    if (activeApp != VirtualAppId.HOME) {
+                        onSelectApp(VirtualAppId.HOME)
+                    }
+                },
+                onHome = { onSelectApp(VirtualAppId.HOME) },
+                onRecents = { onSelectApp(VirtualAppId.APPS) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun WallpaperBackground(
+    wallpaperKey: String,
+    customUri: String?,
+    brand: DeviceBrand,
+    modifier: Modifier = Modifier
+) {
+    if (!customUri.isNullOrBlank()) {
+        AsyncImage(
+            model = Uri.parse(customUri),
+            contentDescription = "Custom virtual phone wallpaper",
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+        return
+    }
+
+    when (wallpaperKey) {
+        "xos_wave" -> Image(
+            painter = painterResource(id = R.drawable.img_wallpaper_xos_1795454506891),
+            contentDescription = "Infinix XOS 14 wallpaper",
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+        "realme_prism" -> Image(
+            painter = painterResource(id = R.drawable.img_wallpaper_realme_1795454506827),
+            contentDescription = "Realme UI 5.0 wallpaper",
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+        else -> Box(
+            modifier = modifier.background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF090E1D),
+                        brand.accentColor.copy(alpha = 0.25f),
+                        Color(0xFF0A1228)
+                    )
+                )
+            )
+        )
+    }
+}
+
+@Composable
+private fun VirtualStatusBar(
+    phone: CloudPhoneEntity,
+    country: CountryProfile,
+    brand: DeviceBrand,
+    perf: PerformanceProfile,
+    isCompactMini: Boolean
+) {
+    val context = LocalContext.current
+    var clockText by remember { mutableStateOf("6:41") }
+    val batteryPct = remember(context) {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        if (level >= 0 && scale > 0) (level * 100) / scale else 98
+    }
+
+    LaunchedEffect(Unit) {
+        val fmt = SimpleDateFormat("h:mm", Locale.getDefault())
+        while (true) {
+            clockText = fmt.format(Date())
+            delay(15_000L)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = if (isCompactMini) 10.dp else 16.dp,
+                vertical = if (isCompactMini) 4.dp else 8.dp
+            ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                text = clockText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (isCompactMini) 9.sp else 12.sp
+                ),
+                color = Color.White
+            )
+            Text(
+                text = "${country.flag} ${country.code}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 8.sp else 10.sp),
+                color = Color(country.accentColorHex),
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "14",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 7.sp else 9.sp),
+                color = brand.accentColor,
+                modifier = Modifier
+                    .border(0.8.dp, brand.accentColor.copy(alpha = 0.7f), RoundedCornerShape(3.dp))
+                    .padding(horizontal = 3.dp, vertical = 0.5.dp)
+            )
+            if (phone.syncGroupId != null && phone.isMirrorSyncEnabled) {
+                Icon(
+                    imageVector = Icons.Filled.Sync,
+                    contentDescription = "Mirror Sync Active",
+                    tint = InfinixGreen,
+                    modifier = Modifier.size(if (isCompactMini) 9.dp else 12.dp)
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!isCompactMini) {
+                Text(
+                    text = "${brand.displayName} ${perf.refreshRateHz}Hz",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = SkyAzure
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.Wifi,
+                contentDescription = null,
+                tint = CyberCyan,
+                modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
+            )
+            Icon(
+                imageVector = Icons.Filled.SignalCellularAlt,
+                contentDescription = null,
+                tint = InfinixGreen,
+                modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
+            )
+            Icon(
+                imageVector = Icons.Filled.BatteryFull,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(if (isCompactMini) 10.dp else 14.dp)
+            )
+            if (!isCompactMini) {
+                Text(
+                    text = "$batteryPct%",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewStyleHomeLauncher(
+    phone: CloudPhoneEntity,
+    country: CountryProfile,
+    brand: DeviceBrand,
+    installedPlayApps: List<InstalledVirtualAppEntity>,
+    customCloudApps: List<CustomCloudAppEntity>,
+    otpCount: Int,
+    isCompactMini: Boolean,
+    onOpenApp: (VirtualAppId) -> Unit,
+    onLaunchUrl: (String) -> Unit,
+    onPinAppToHome: (String, String, String?) -> Unit
+) {
+    val topPinnedRow = remember(phone.id) {
+        listOf(
+            PreviewLauncherApp(
+                key = "pin_gmail",
+                label = "Gmail",
+                icon = Icons.Filled.Email,
+                iconTint = Color.White,
+                badgeBg = Color(0xFFEA4335),
+                onClick = { onLaunchUrl("https://mail.google.com") }
+            ),
+            PreviewLauncherApp(
+                key = "pin_clock",
+                label = "Clock",
+                icon = Icons.Filled.AccessTime,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF3B82F6),
+                onClick = { onOpenApp(VirtualAppId.BOOST) }
+            ),
+            PreviewLauncherApp(
+                key = "pin_photos",
+                label = "Photos",
+                icon = Icons.Filled.Photo,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF10B981),
+                onClick = { onOpenApp(VirtualAppId.WALLPAPER) }
+            ),
+            PreviewLauncherApp(
+                key = "pin_play",
+                label = "Play Store",
+                icon = Icons.Filled.Shop,
+                iconTint = ObsidianBg,
+                badgeBg = Color(0xFF00E676),
+                onClick = { onOpenApp(VirtualAppId.PLAY_STORE) }
+            )
+        )
+    }
+
+    val allAppsGrid = remember(phone.id, otpCount) {
+        listOf(
+            PreviewLauncherApp(
+                key = "app_messages",
+                label = if (otpCount > 0) "OTP ($otpCount)" else "Messages",
+                icon = Icons.Filled.Sms,
+                iconTint = Color.White,
+                badgeBg = Color(0xFFEC4899),
+                onClick = { onOpenApp(VirtualAppId.MESSAGES) }
+            ),
+            PreviewLauncherApp(
+                key = "app_phone",
+                label = "Phone",
+                icon = Icons.Filled.Call,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF00C853),
+                onClick = { onOpenApp(VirtualAppId.DIALER) }
+            ),
+            PreviewLauncherApp(
+                key = "app_chrome",
+                label = "Chrome",
+                icon = Icons.Filled.Language,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF2563EB),
+                onClick = { onOpenApp(VirtualAppId.BROWSER) },
+                onPin = { onPinAppToHome(VirtualAppId.BROWSER.id, "Chrome", phone.browserUrl) }
+            ),
+            PreviewLauncherApp(
+                key = "app_settings",
+                label = "Settings",
+                icon = Icons.Filled.Settings,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF8B5CF6),
+                onClick = { onOpenApp(VirtualAppId.BOOST) }
+            ),
+            PreviewLauncherApp(
+                key = "app_calendar",
+                label = "Calendar",
+                icon = Icons.Filled.CalendarMonth,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF0EA5E9),
+                onClick = { onOpenApp(VirtualAppId.NOTES) }
+            ),
+            PreviewLauncherApp(
+                key = "app_camera",
+                label = "Camera",
+                icon = Icons.Filled.CameraAlt,
+                iconTint = Color.White,
+                badgeBg = Color(0xFFF59E0B),
+                onClick = { onOpenApp(VirtualAppId.WALLPAPER) }
+            ),
+            PreviewLauncherApp(
+                key = "app_files",
+                label = "Files",
+                icon = Icons.Filled.Folder,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF06B6D4),
+                onClick = { onOpenApp(VirtualAppId.NOTES) }
+            ),
+            PreviewLauncherApp(
+                key = "app_maps",
+                label = "Maps",
+                icon = Icons.Filled.LocationOn,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF22C55E),
+                onClick = { onLaunchUrl("https://maps.google.com") }
+            ),
+            PreviewLauncherApp(
+                key = "app_calc",
+                label = "Calculator",
+                icon = Icons.Filled.Calculate,
+                iconTint = Color.White,
+                badgeBg = Color(0xFF7C3AED),
+                onClick = { onOpenApp(VirtualAppId.CALCULATOR) }
+            ),
+            PreviewLauncherApp(
+                key = "app_youtube",
+                label = "YouTube",
+                icon = Icons.Filled.PlayArrow,
+                iconTint = Color.White,
+                badgeBg = Color(0xFFFF1744),
+                onClick = { onLaunchUrl("https://m.youtube.com") }
+            ),
+            PreviewLauncherApp(
+                key = "app_drawer",
+                label = "All Apps",
+                icon = Icons.Filled.Apps,
+                iconTint = ObsidianBg,
+                badgeBg = brand.accentColor,
+                onClick = { onOpenApp(VirtualAppId.APPS) }
+            )
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = if (isCompactMini) 8.dp else 14.dp)
+    ) {
+        // Active Country Flag + Number Range SIM Chip (Never International!)
+        if (!isCompactMini) {
+            Surface(
+                color = Color(country.accentColorHex).copy(alpha = 0.16f),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color(country.accentColorHex).copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .clip(CircleShape)
+                    .clickable { onOpenApp(VirtualAppId.MESSAGES) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = country.flag, fontSize = 15.sp)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${country.name} • ${phone.phoneNumber}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = if (phone.accountVerified) "OTP ✓" else "OTP Inbox",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(country.accentColorHex),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Google Search Pill (matches screenshot!)
+        Surface(
+            color = Color(0xFF202536),
+            shape = CircleShape,
+            border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(SkyAzure.copy(alpha = 0.5f), NeonPink.copy(alpha = 0.45f)))),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isCompactMini) 28.dp else 44.dp)
+                .clip(CircleShape)
+                .clickable { onOpenApp(VirtualAppId.BROWSER) }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (isCompactMini) 10.dp else 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "G",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = if (isCompactMini) 13.sp else 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = SkyAzure
+                    )
+                    if (!isCompactMini) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "${country.flag} ${country.name} • Search...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFBDC6DF),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Mic,
+                        contentDescription = "Voice Search",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(if (isCompactMini) 13.dp else 19.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.CenterFocusStrong,
+                        contentDescription = "Google Lens",
+                        tint = RealmeAmber,
+                        modifier = Modifier.size(if (isCompactMini) 13.dp else 19.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(if (isCompactMini) 8.dp else 12.dp))
+
+        // 4-Column Android 14 Circular Icon Grid (Pinned + All apps divider + Full Grid)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 8.dp else 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isCompactMini) 4.dp else 8.dp),
+            contentPadding = PaddingValues(bottom = 8.dp)
+        ) {
+            items(topPinnedRow, key = { it.key }) { item ->
+                CircularAndroidAppTile(
+                    label = item.label,
+                    icon = item.icon,
+                    iconTint = item.iconTint,
+                    badgeBg = item.badgeBg,
+                    isCompactMini = isCompactMini,
+                    onClick = item.onClick
+                )
+            }
+
+            item(span = { GridItemSpan(4) }) {
+                Text(
+                    text = "All apps",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (isCompactMini) 8.sp else 11.sp
+                    ),
+                    color = Color(0xFF9AA0A6),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = if (isCompactMini) 1.dp else 4.dp)
+                )
+            }
+
+            items(allAppsGrid, key = { it.key }) { item ->
+                CircularAndroidAppTile(
+                    label = item.label,
+                    icon = item.icon,
+                    iconTint = item.iconTint,
+                    badgeBg = item.badgeBg,
+                    isCompactMini = isCompactMini,
+                    onClick = item.onClick
+                )
+            }
+
+            // Installed Play Store Apps rendered with circular white-ring icons
+            items(
+                installedPlayApps.filter { !it.name.equals("YouTube", ignoreCase = true) },
+                key = { "installed_circle_${it.id}" }
+            ) { app ->
+                CircularWebBadgeTile(
+                    name = app.name,
+                    badgeColor = Color(app.badgeColorHex),
+                    isCompactMini = isCompactMini,
+                    onClick = { onLaunchUrl(app.url) }
+                )
+            }
+
+            // Custom Cloud Apps
+            items(
+                customCloudApps.filter { custom ->
+                    installedPlayApps.none { it.name.equals(custom.name, ignoreCase = true) } &&
+                        !custom.name.equals("YouTube", ignoreCase = true)
+                },
+                key = { "custom_circle_${it.id}" }
+            ) { app ->
+                CircularWebBadgeTile(
+                    name = app.name,
+                    badgeColor = Color(app.badgeColorHex),
+                    isCompactMini = isCompactMini,
+                    onClick = { onLaunchUrl(app.url) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CircularAndroidAppTile(
+    label: String,
+    icon: ImageVector,
+    iconTint: Color,
+    badgeBg: Color,
+    isCompactMini: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (isCompactMini) 32.dp else 50.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(if (isCompactMini) 18.dp else 28.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(if (isCompactMini) 2.dp else 5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (isCompactMini) 7.5.sp else 11.sp
+            ),
+            color = Color(0xFFE8EAED),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun CircularWebBadgeTile(
+    name: String,
+    badgeColor: Color,
+    isCompactMini: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (isCompactMini) 32.dp else 50.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(1.5.dp, badgeColor, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = name.take(2).uppercase(),
+                style = if (isCompactMini) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
+                color = badgeColor,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        Spacer(modifier = Modifier.height(if (isCompactMini) 2.dp else 5.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (isCompactMini) 7.5.sp else 11.sp
+            ),
+            color = Color(0xFFE8EAED),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun VirtualGestureNavBar(
+    brand: DeviceBrand,
+    isCompactMini: Boolean,
+    activeApp: VirtualAppId,
+    onBack: () -> Unit,
+    onHome: () -> Unit,
+    onRecents: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .padding(vertical = if (isCompactMini) 4.dp else 7.dp, horizontal = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "Back",
+            tint = if (activeApp == VirtualAppId.HOME) Color.Gray else Color.White,
+            modifier = Modifier
+                .size(if (isCompactMini) 14.dp else 18.dp)
+                .clickable(onClick = onBack)
+        )
+
+        // Android 14 Gesture Pill
+        Box(
+            modifier = Modifier
+                .width(if (isCompactMini) 56.dp else 108.dp)
+                .height(if (isCompactMini) 3.dp else 4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.9f))
+                .clickable(onClick = onHome)
+        )
+
+        Icon(
+            imageVector = Icons.Filled.Apps,
+            contentDescription = "All Apps",
+            tint = brand.accentColor,
+            modifier = Modifier
+                .size(if (isCompactMini) 14.dp else 18.dp)
+                .clickable(onClick = onRecents)
+        )
+    }
+}
+
+@Composable
+private fun VirtualPlayStoreApp(
+    brand: DeviceBrand,
+    installedApps: List<InstalledVirtualAppEntity>,
+    isCompactMini: Boolean,
+    onInstall: (PlayStoreCatalogItem) -> Unit,
+    onUninstall: (String) -> Unit,
+    onOpenAppUrl: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
+    val categories = listOf("All", "Social", "Video", "Games", "Productivity")
+
+    val installedKeys = remember(installedApps) { installedApps.map { it.appKey }.toSet() }
+    val filtered = remember(query, selectedCategory) {
+        DeviceCatalog.playStoreCatalog.filter { item ->
+            val matchesQuery = query.isBlank() ||
+                item.name.contains(query, ignoreCase = true) ||
+                item.category.contains(query, ignoreCase = true)
+            val matchesCat = selectedCategory == "All" ||
+                item.category.equals(selectedCategory, ignoreCase = true)
+            matchesQuery && matchesCat
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B111E))
+            .padding(if (isCompactMini) 7.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Shop,
+                    contentDescription = "Play Store",
+                    tint = Color(0xFF00E676),
+                    modifier = Modifier.size(if (isCompactMini) 16.dp else 22.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Play Store",
+                    style = if (isCompactMini) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Surface(
+                color = ObsidianSurfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isCompactMini) "Store" else "Google Play",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyberCyan
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Open Google Play",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = {
+                Text(
+                    "Search apps & games...",
+                    fontSize = if (isCompactMini) 10.sp else 13.sp
+                )
+            },
+            leadingIcon = {
+                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("play_store_search")
+        )
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(categories) { cat ->
+                val selected = selectedCategory == cat
+                Surface(
+                    color = if (selected) Color(0xFF00E676) else ObsidianSurfaceVariant,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { selectedCategory = cat }
+                ) {
+                    Text(
+                        text = cat,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) ObsidianBg else Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 8.dp)
+        ) {
+            items(filtered, key = { it.appKey }) { item ->
+                val isInstalled = installedKeys.contains(item.appKey)
+                val badge = Color(item.badgeColorHex)
+                Surface(
+                    color = ObsidianSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isInstalled) Color(0xFF00E676).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(if (isCompactMini) 7.dp else 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (isCompactMini) 32.dp else 44.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(1.5.dp, badge, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = item.name.take(2).uppercase(),
+                                color = badge,
+                                fontWeight = FontWeight.ExtraBold,
+                                style = if (isCompactMini) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                color = Color.White,
+                                style = if (isCompactMini) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${item.category} • ${item.rating} • ${item.sizeLabel}",
+                                color = Color.LightGray,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = if (isCompactMini) 8.sp else 10.sp),
+                                maxLines = 1
+                            )
+                        }
+                        if (isInstalled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(
+                                    color = brand.accentColor,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenAppUrl(item.url) }
+                                ) {
+                                    Text(
+                                        text = "Open",
+                                        color = ObsidianBg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    )
+                                }
+                                if (!isCompactMini) {
+                                    IconButton(
+                                        onClick = { onUninstall(item.appKey) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = "Uninstall ${item.name}",
+                                            tint = Color(0xFFFF6B6B),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                color = Color(0xFF00E676),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onInstall(item) }
+                                    .testTag("install_${item.appKey}")
+                            ) {
+                                Text(
+                                    text = "Install",
+                                    color = ObsidianBg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VirtualDialerApp(
+    phone: CloudPhoneEntity,
+    country: CountryProfile,
+    brand: DeviceBrand,
+    isCompactMini: Boolean,
+    onOpenSimOtp: () -> Unit
+) {
+    val context = LocalContext.current
+    var number by remember(phone.id, phone.dialCode) { mutableStateOf("") }
+    val countryColor = Color(country.accentColorHex)
+    val keys = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf("*", "0", "#")
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(if (isCompactMini) 8.dp else 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Active Country & Range Banner
+        Surface(
+            color = countryColor.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, countryColor.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenSimOtp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (isCompactMini) 5.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Text(text = country.flag, fontSize = if (isCompactMini) 14.sp else 18.sp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column {
+                        Text(
+                            text = "${country.name} (${country.dialCode}) • ${phone.numberRange}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = countryColor,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = phone.phoneNumber,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Text(
+                    text = country.dialCode,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ObsidianBg,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(countryColor)
+                        .clickable {
+                            if (!number.startsWith(country.dialCode)) {
+                                number = country.dialCode
+                            }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Surface(
+            color = ObsidianSurface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, brand.accentColor.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = if (isCompactMini) 6.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = number.ifEmpty { "Enter ${country.dialCode} number" },
+                    style = if (isCompactMini) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                    color = if (number.isEmpty()) Color.Gray else Color.White,
+                    maxLines = 1
+                )
+                IconButton(
+                    onClick = { if (number.isNotEmpty()) number = number.dropLast(1) },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        contentDescription = "Backspace",
+                        tint = CoralRose,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 4.dp else 8.dp)) {
+            keys.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactMini) 5.dp else 10.dp)
+                ) {
+                    row.forEach { digit ->
+                        Surface(
+                            color = ObsidianSurfaceVariant,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SkyAzure.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(if (isCompactMini) 30.dp else 46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { if (number.length < 18) number += digit }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = digit,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                val targetNumber = number.ifBlank { phone.phoneNumber }
+                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$targetNumber")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(dialIntent) }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = InfinixGreen),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isCompactMini) 34.dp else 48.dp)
+        ) {
+            Icon(Icons.Filled.Call, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Call", color = ObsidianBg, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun VirtualMessagesOtpApp(
+    phone: CloudPhoneEntity,
+    country: CountryProfile,
+    brand: DeviceBrand,
+    otpMessages: List<CloudOtpMessageEntity>,
+    isCompactMini: Boolean,
+    onChangeCountryAndRange: (CountryProfile, NumberRangeOption) -> Unit,
+    onRegenerateNumber: () -> Unit,
+    onSendAccountOtp: (String, String) -> Unit,
+    onVerifyAccountOtp: (String) -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    val countryColor = Color(country.accentColorHex)
+    var showCountryPicker by remember { mutableStateOf(false) }
+    var accountInput by remember(phone.id) { mutableStateOf(phone.accountName) }
+    var selectedService by remember { mutableStateOf("Cloud Account") }
+    var otpVerifyInput by remember { mutableStateOf("") }
+    var copiedNotice by remember { mutableStateOf<String?>(null) }
+    val services = listOf("Cloud Account", "Google", "Telegram", "WhatsApp", "Facebook")
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0F1E))
+            .padding(if (isCompactMini) 7.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 6.dp else 10.dp)
+    ) {
+        // 1. Country Flag, Country Name, Range & Number SIM Card
+        item {
+            Surface(
+                color = countryColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, countryColor.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(if (isCompactMini) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Text(text = country.flag, fontSize = if (isCompactMini) 18.sp else 24.sp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "${country.name} (${country.dialCode})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = countryColor,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Range: ${phone.numberRange}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+
+                        if (phone.accountVerified) {
+                            Surface(color = InfinixGreen, shape = CircleShape) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(12.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Verified", style = MaterialTheme.typography.labelSmall, color = ObsidianBg, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = phone.phoneNumber,
+                            style = if (isCompactMini) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = SkyAzure.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        clipboard.setText(AnnotatedString(phone.phoneNumber))
+                                        copiedNotice = "Copied ${phone.phoneNumber}"
+                                    }
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Number", tint = SkyAzure, modifier = Modifier.size(12.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Copy", style = MaterialTheme.typography.labelSmall, color = SkyAzure, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Surface(
+                                color = AuroraPurple.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onRegenerateNumber)
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = "New Number", tint = AuroraPurple, modifier = Modifier.size(12.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("New #", style = MaterialTheme.typography.labelSmall, color = AuroraPurple, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = ObsidianSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, countryColor.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showCountryPicker = !showCountryPicker }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Public, contentDescription = null, tint = countryColor, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (showCountryPicker) "Hide Country & Range" else "Change Country / Flag / Range",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text("▼", color = countryColor, fontSize = 10.sp)
+                        }
+                    }
+
+                    if (showCountryPicker) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(CountryCatalog.countries, key = { it.code }) { item ->
+                                val active = item.code == country.code
+                                val cColor = Color(item.accentColorHex)
+                                Surface(
+                                    color = if (active) cColor.copy(alpha = 0.25f) else ObsidianSurfaceVariant,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, if (active) cColor else ObsidianCardBorder),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onChangeCountryAndRange(item, item.ranges.first())
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(text = item.flag, fontSize = 14.sp)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "${item.name} (${item.dialCode})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(country.ranges, key = { it.id }) { range ->
+                                val activeRange = range.label == phone.numberRange
+                                Surface(
+                                    color = if (activeRange) countryColor else ObsidianSurfaceVariant,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onChangeCountryAndRange(country, range) }
+                                ) {
+                                    Text(
+                                        text = "${range.label} (${range.carrierHint})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (activeRange) ObsidianBg else Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (copiedNotice != null) {
+            item {
+                Text(
+                    text = copiedNotice!!,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InfinixGreen,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // 2. Account Create & OTP Request Card
+        item {
+            Surface(
+                color = ObsidianSurface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, NeonPink.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(if (isCompactMini) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.PersonAdd, contentDescription = null, tint = NeonPink, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Create Account & Get OTP",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NeonPink,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(services) { svc ->
+                            val selected = selectedService == svc
+                            Surface(
+                                color = if (selected) NeonPink else ObsidianSurfaceVariant,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { selectedService = svc }
+                            ) {
+                                Text(
+                                    text = svc,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) ObsidianBg else Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = accountInput,
+                        onValueChange = { accountInput = it },
+                        placeholder = { Text("Account name or email", fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NeonPink,
+                            unfocusedBorderColor = ObsidianCardBorder,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Button(
+                        onClick = { onSendAccountOtp(accountInput, selectedService) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                        contentPadding = PaddingValues(0.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isCompactMini) 34.dp else 42.dp)
+                            .background(
+                                Brush.horizontalGradient(listOf(NeonPink, AuroraPurple, CyberCyan)),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .testTag("send_otp_button")
+                    ) {
+                        Text(
+                            text = "Create Account & Send OTP",
+                            color = ObsidianBg,
+                            fontWeight = FontWeight.ExtraBold,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = otpVerifyInput,
+                            onValueChange = { otpVerifyInput = it },
+                            placeholder = { Text("Enter 6-digit OTP", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = InfinixGreen,
+                                unfocusedBorderColor = ObsidianCardBorder,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { onVerifyAccountOtp(otpVerifyInput) },
+                            colors = ButtonDefaults.buttonColors(containerColor = InfinixGreen),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text("Verify", color = ObsidianBg, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. OTP Inbox List
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "OTP & SMS Inbox (${otpMessages.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CyberCyan,
+                    fontWeight = FontWeight.Bold
+                )
+                val latest = otpMessages.firstOrNull()
+                if (latest != null) {
+                    Text(
+                        text = "Auto-fill ${latest.otpCode}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = brand.accentColor,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(brand.accentColor.copy(alpha = 0.16f))
+                            .clickable { otpVerifyInput = latest.otpCode }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+
+        if (otpMessages.isEmpty()) {
+            item {
+                Surface(
+                    color = ObsidianSurfaceVariant.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.MarkEmailRead, contentDescription = null, tint = SkyAzure)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Tap \"Create Account & Send OTP\" above to receive verification OTP for ${country.flag} ${phone.phoneNumber}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+        } else {
+            items(otpMessages, key = { "otp_${it.id}" }) { msg ->
+                Surface(
+                    color = ObsidianSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (msg.isVerified) InfinixGreen.copy(alpha = 0.65f) else CyberCyan.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${msg.countryFlag} ${msg.sender}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CyberCyan,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                color = if (msg.isVerified) InfinixGreen else SolarGold,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        otpVerifyInput = msg.otpCode
+                                        clipboard.setText(AnnotatedString(msg.otpCode))
+                                        copiedNotice = "Copied OTP: ${msg.otpCode}"
+                                    }
+                            ) {
+                                Text(
+                                    text = if (msg.isVerified) "${msg.otpCode} ✓" else "OTP: ${msg.otpCode}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ObsidianBg,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = msg.messageBody,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun VirtualBrowserApp(
+    phone: CloudPhoneEntity,
+    country: CountryProfile,
+    latestOtp: String?,
+    userAgent: String,
+    isCompactMini: Boolean,
+    onUrlCommitted: (String) -> Unit,
+    onUrlVisited: (String) -> Unit,
+    onPinCurrentSite: (String, String) -> Unit
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var urlInput by remember(phone.id) { mutableStateOf(phone.browserUrl) }
+    var currentTitle by remember(phone.id) { mutableStateOf("Chrome") }
+    var loadProgress by remember(phone.id) { mutableIntStateOf(0) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var canGoForward by remember { mutableStateOf(false) }
+    var copiedHint by remember { mutableStateOf<String?>(null) }
+
+    val webView = remember(phone.id) {
+        WebView(context).apply {
+            val webViewInstance = this
+            CookieManager.getInstance().apply {
+                setAcceptCookie(true)
+                setAcceptThirdPartyCookies(webViewInstance, true)
+            }
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                javaScriptCanOpenWindowsAutomatically = true
+                setSupportMultipleWindows(false)
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                userAgentString = userAgent
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val target = request?.url?.toString() ?: return false
+                    return if (target.startsWith("http://") || target.startsWith("https://")) {
+                        false
+                    } else {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(target))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        true
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    CookieManager.getInstance().flush()
+                    if (!url.isNullOrBlank()) {
+                        urlInput = url
+                        onUrlVisited(url)
+                    }
+                    canGoBack = view?.canGoBack() == true
+                    canGoForward = view?.canGoForward() == true
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    loadProgress = newProgress
+                }
+
+                override fun onReceivedTitle(view: WebView?, title: String?) {
+                    if (!title.isNullOrBlank()) currentTitle = title
+                }
+            }
+            loadUrl(phone.browserUrl)
+        }
+    }
+
+    LaunchedEffect(phone.browserUrl) {
+        val loaded = webView.url
+        if (loaded != null && loaded != phone.browserUrl && phone.browserUrl.startsWith("http")) {
+            urlInput = phone.browserUrl
+            webView.loadUrl(phone.browserUrl)
+        }
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            CookieManager.getInstance().flush()
+            webView.stopLoading()
+            webView.destroy()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ObsidianSurface)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { if (webView.canGoBack()) webView.goBack() },
+                enabled = canGoBack,
+                modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = if (canGoBack) Color.White else Color.Gray,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            if (!isCompactMini) {
+                IconButton(
+                    onClick = { if (webView.canGoForward()) webView.goForward() },
+                    enabled = canGoForward,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Forward",
+                        tint = if (canGoForward) Color.White else Color.Gray,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(if (isCompactMini) 24.dp else 34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ObsidianSurfaceVariant)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = Color.White,
+                        fontSize = if (isCompactMini) 10.sp else 13.sp
+                    ),
+                    cursorBrush = SolidColor(CyberCyan),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(
+                        onGo = {
+                            val target = if (urlInput.startsWith("http")) urlInput else "https://$urlInput"
+                            webView.loadUrl(target)
+                            onUrlCommitted(target)
+                        }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            IconButton(
+                onClick = { webView.reload() },
+                modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = "Reload",
+                    tint = CyberCyan,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            IconButton(
+                onClick = { onPinCurrentSite(currentTitle.take(14), urlInput) },
+                modifier = Modifier.size(if (isCompactMini) 24.dp else 38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PushPin,
+                    contentDescription = "Pin site to Home Screen",
+                    tint = RealmeAmber,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+
+        // Quick Copy SIM Number & Latest OTP Strip during web account signup
+        if (!isCompactMini) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF101932))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${country.flag} ${phone.phoneNumber}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SkyAzure,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            clipboard.setText(AnnotatedString(phone.phoneNumber))
+                            copiedHint = "Copied #"
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (copiedHint != null) {
+                        Text(copiedHint!!, style = MaterialTheme.typography.labelSmall, color = InfinixGreen)
+                    }
+                    if (!latestOtp.isNullOrBlank()) {
+                        Text(
+                            text = "Copy OTP: $latestOtp",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianBg,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(InfinixGreen)
+                                .clickable {
+                                    clipboard.setText(AnnotatedString(latestOtp))
+                                    copiedHint = "OTP Copied!"
+                                }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (loadProgress in 1..99) {
+            LinearProgressIndicator(
+                progress = { loadProgress / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+                color = CyberCyan,
+                trackColor = ObsidianSurfaceVariant
+            )
+        }
+
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun VirtualAppDrawer(
+    installedPlayApps: List<InstalledVirtualAppEntity>,
+    customCloudApps: List<CustomCloudAppEntity>,
+    hostApps: List<InstalledHostApp>,
+    isCompactMini: Boolean,
+    onOpenBuiltIn: (VirtualAppId) -> Unit,
+    onLaunchUrl: (String) -> Unit,
+    onPinWebApp: (String, String) -> Unit
+) {
+    val context = LocalContext.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(if (isCompactMini) 8.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Installed Apps (${installedPlayApps.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFF00E676)
+                )
+                OutlinedButton(
+                    onClick = { onOpenBuiltIn(VirtualAppId.PLAY_STORE) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Filled.Shop, contentDescription = null, tint = Color(0xFF00E676), modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Play Store", style = MaterialTheme.typography.labelSmall, color = Color(0xFF00E676))
+                }
+            }
+        }
+
+        items(installedPlayApps, key = { "drawer_play_${it.id}" }) { app ->
+            Surface(
+                color = ObsidianSurface.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onLaunchUrl(app.url) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(1.5.dp, Color(app.badgeColorHex), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = app.name.take(2).uppercase(),
+                            color = Color(app.badgeColorHex),
+                            fontWeight = FontWeight.ExtraBold,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(app.name, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        Text(app.category, color = Color.Gray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    IconButton(
+                        onClick = { onPinWebApp(app.name, app.url) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PushPin,
+                            contentDescription = "Pin ${app.name} to Home",
+                            tint = RealmeAmber,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (customCloudApps.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Custom Web Apps",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = CyberCyan
+                )
+            }
+            items(customCloudApps, key = { "drawer_web_${it.id}" }) { app ->
+                Surface(
+                    color = ObsidianSurface.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onLaunchUrl(app.url) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(1.5.dp, Color(app.badgeColorHex), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = app.name.take(2).uppercase(),
+                                color = Color(app.badgeColorHex),
+                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(app.name, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            Text(app.category, color = Color.Gray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                        IconButton(
+                            onClick = { onPinWebApp(app.name, app.url) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = "Pin ${app.name} to Home",
+                                tint = RealmeAmber,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Host Device Apps (${hostApps.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = InfinixGreen
+            )
+        }
+        items(hostApps.take(15), key = { it.packageName }) { hostApp ->
+            Surface(
+                color = ObsidianSurfaceVariant.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { HostTelemetryHelper.launchHostApp(context, hostApp.packageName) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = InfinixGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = hostApp.label,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "LAUNCH",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyberCyan
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VirtualNotesApp(
+    notesFlow: Flow<List<CloudNoteEntity>>,
+    brand: DeviceBrand,
+    isCompactMini: Boolean,
+    onAddNote: (String, String) -> Unit,
+    onDeleteNote: (Long) -> Unit
+) {
+    val notes by notesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(if (isCompactMini) 8.dp else 14.dp)
+    ) {
+        Text(
+            text = "Saved Phone Notes & Files",
+            style = MaterialTheme.typography.titleMedium,
+            color = brand.accentColor
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            placeholder = { Text("Note title") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = body,
+                onValueChange = { body = it },
+                placeholder = { Text("Write note...") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            IconButton(
+                onClick = {
+                    onAddNote(title, body)
+                    title = ""
+                    body = ""
+                },
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(brand.accentColor, RoundedCornerShape(12.dp))
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Save note", tint = ObsidianBg)
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(notes, key = { it.id }) { note ->
+                Surface(
+                    color = ObsidianSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(note.title, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                            if (note.content.isNotBlank()) {
+                                Text(note.content, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        IconButton(onClick = { onDeleteNote(note.id) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete note", tint = Color(0xFFFF6B6B))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VirtualCalculatorApp(
+    brand: DeviceBrand,
+    isCompactMini: Boolean
+) {
+    var display by remember { mutableStateOf("0") }
+    var storedValue by remember { mutableStateOf<Double?>(null) }
+    var pendingOp by remember { mutableStateOf<String?>(null) }
+    var resetNext by remember { mutableStateOf(false) }
+
+    fun applyOp(a: Double, b: Double, op: String): Double = when (op) {
+        "+" -> a + b
+        "-" -> a - b
+        "×" -> a * b
+        "÷" -> if (b != 0.0) a / b else 0.0
+        else -> b
+    }
+
+    fun formatNum(value: Double): String {
+        return if (value % 1.0 == 0.0) value.toLong().toString() else "%.4f".format(value).trimEnd('0').trimEnd('.')
+    }
+
+    fun onKey(key: String) {
+        when (key) {
+            "C" -> {
+                display = "0"
+                storedValue = null
+                pendingOp = null
+                resetNext = false
+            }
+            "+", "-", "×", "÷" -> {
+                val curr = display.toDoubleOrNull() ?: 0.0
+                if (storedValue != null && pendingOp != null && !resetNext) {
+                    val res = applyOp(storedValue!!, curr, pendingOp!!)
+                    storedValue = res
+                    display = formatNum(res)
+                } else {
+                    storedValue = curr
+                }
+                pendingOp = key
+                resetNext = true
+            }
+            "=" -> {
+                val curr = display.toDoubleOrNull() ?: 0.0
+                if (storedValue != null && pendingOp != null) {
+                    val res = applyOp(storedValue!!, curr, pendingOp!!)
+                    display = formatNum(res)
+                    storedValue = null
+                    pendingOp = null
+                    resetNext = true
+                }
+            }
+            else -> {
+                display = if (resetNext || display == "0") {
+                    resetNext = false
+                    if (key == ".") "0." else key
+                } else {
+                    if (key == "." && display.contains(".")) display else display + key
+                }
+            }
+        }
+    }
+
+    val rows = listOf(
+        listOf("7", "8", "9", "÷"),
+        listOf("4", "5", "6", "×"),
+        listOf("1", "2", "3", "-"),
+        listOf("C", "0", "=", "+")
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(if (isCompactMini) 7.dp else 16.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Surface(
+            color = ObsidianSurface,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = display,
+                style = if (isCompactMini) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displaySmall,
+                color = Color.White,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(if (isCompactMini) 8.dp else 18.dp)
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(if (isCompactMini) 4.dp else 10.dp)) {
+            rows.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactMini) 4.dp else 10.dp)
+                ) {
+                    row.forEach { key ->
+                        val isOp = key in listOf("+", "-", "×", "÷", "=", "C")
+                        Surface(
+                            color = if (key == "=") brand.accentColor else if (isOp) ObsidianSurfaceVariant else ObsidianSurface,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(if (isCompactMini) 30.dp else 54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onKey(key) }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = key,
+                                    color = if (key == "=") ObsidianBg else if (isOp) brand.accentColor else Color.White,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VirtualSystem14App(
+    phone: CloudPhoneEntity,
+    country: CountryProfile,
+    brand: DeviceBrand,
+    templateChipset: String,
+    perf: PerformanceProfile,
+    memoryTelemetry: HostMemoryTelemetry,
+    isCompactMini: Boolean,
+    onChangePerf: (PerformanceProfile) -> Unit,
+    onTurboBoost: () -> Unit,
+    onOpenAccountSim: () -> Unit
+) {
+    val countryColor = Color(country.accentColorHex)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(if (isCompactMini) 8.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Surface(
+                color = ObsidianSurface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, brand.accentColor.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = InfinixGreen, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "About Phone • ${brand.osSkin}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = brand.accentColor
+                        )
+                    }
+                    Text(
+                        text = "${phone.modelName} (${phone.androidVersion})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Build: ${brand.buildId}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyberCyan
+                    )
+                    Text(
+                        text = "$templateChipset • ${phone.ramGb}GB+8GB • ${phone.storageGb}GB",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.LightGray
+                    )
+                    Text(
+                        text = if (phone.syncGroupId != null && phone.isMirrorSyncEnabled)
+                            "Mirror Sync Active ✓ Linked copies follow actions"
+                        else
+                            "State Auto-Saved ✓ Resumes here on reopen",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinixGreen
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                color = countryColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, countryColor.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onOpenAccountSim)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Text(text = country.flag, fontSize = 22.sp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "${country.name} (${country.dialCode}) • Range ${phone.numberRange}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = countryColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = phone.phoneNumber,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (phone.accountVerified) "Account Verified ✓ ${phone.accountName}" else "Tap to manage Account & OTP",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (phone.accountVerified) InfinixGreen else TextSecondary
+                            )
+                        }
+                    }
+                    Icon(Icons.Filled.Sms, contentDescription = "Open OTP", tint = NeonPink)
+                }
+            }
+        }
+
+        item {
+            Surface(
+                color = ObsidianSurfaceVariant,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Memory, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Host RAM Engine", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        }
+                        Text(
+                            text = "${memoryTelemetry.availableRamMb}MB free",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyberCyan
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { memoryTelemetry.usedPercent / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = brand.accentColor,
+                        trackColor = ObsidianBg
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onTurboBoost,
+                        colors = ButtonDefaults.buttonColors(containerColor = brand.accentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("turbo_boost_button")
+                    ) {
+                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = ObsidianBg)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Smooth 120Hz Turbo Boost", color = ObsidianBg, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "Display Refresh Rate",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(PerformanceProfile.entries) { option ->
+                    val selected = option == perf
+                    Surface(
+                        color = if (selected) brand.accentColor else ObsidianSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onChangePerf(option) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Speed,
+                                contentDescription = null,
+                                tint = if (selected) ObsidianBg else brand.accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = option.label,
+                                color = if (selected) ObsidianBg else Color.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VirtualWallpaperApp(
+    phone: CloudPhoneEntity,
+    brand: DeviceBrand,
+    isCompactMini: Boolean,
+    onUpdateWallpaper: (String, String?) -> Unit
+) {
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onUpdateWallpaper("custom", uri.toString())
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(if (isCompactMini) 8.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "Android 14 Themes & Photos",
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WallpaperChoiceCard(
+                title = "Infinix XOS 14",
+                selected = phone.wallpaperKey == "xos_wave" && phone.customWallpaperUri == null,
+                accent = InfinixGreen,
+                modifier = Modifier.weight(1f),
+                onClick = { onUpdateWallpaper("xos_wave", null) }
+            )
+            WallpaperChoiceCard(
+                title = "Realme UI 5.0",
+                selected = phone.wallpaperKey == "realme_prism" && phone.customWallpaperUri == null,
+                accent = RealmeAmber,
+                modifier = Modifier.weight(1f),
+                onClick = { onUpdateWallpaper("realme_prism", null) }
+            )
+        }
+        Button(
+            onClick = {
+                photoPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = brand.accentColor),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = ObsidianBg)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Pick Gallery Wallpaper", color = ObsidianBg, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun WallpaperChoiceCard(
+    title: String,
+    selected: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = ObsidianSurface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) accent else Color.Gray.copy(alpha = 0.35f)
+        ),
+        modifier = modifier
+            .height(74.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
+            Text(
+                text = title,
+                color = if (selected) accent else Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
