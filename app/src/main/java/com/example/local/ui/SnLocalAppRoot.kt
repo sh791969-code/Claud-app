@@ -208,13 +208,20 @@ private fun DestinationContent(
                 LocalNavDestination.PHONE -> SnRealisticPhoneScreen(
                     state = state,
                     activeProfile = activeProfile,
+                    profileStorageBytes = activeProfile?.let { state.profileStorageSizes[it.id] } ?: 0L,
                     shortcuts = activeShortcuts,
-                    onLaunchApp = viewModel::launchLocalApp,
-                    onLaunchPackage = viewModel::launchPackage,
-                    onOpenSystemSetting = viewModel::openSystemSetting,
+                    onUpdateProfile = viewModel::updateProfile,
+                    onClearProfileFiles = viewModel::clearProfileSandboxFiles,
+                    onStorageChanged = viewModel::refreshProfileStorageSizes,
                     onAddShortcut = viewModel::addShortcutToActiveProfile,
                     onRemoveShortcut = viewModel::removeShortcut,
                     onToggleTorch = viewModel::toggleTorch,
+                    onRefreshMonitor = {
+                        viewModel.refreshTelemetry()
+                        viewModel.refreshVirtualizationReport()
+                    },
+                    onPassiveRootRefresh = viewModel::inspectRootPassively,
+                    onVerifyRoot = viewModel::verifyRootExplicitly,
                     onNavigate = viewModel::navigate
                 )
                 LocalNavDestination.PROFILES -> SnLocalProfilesScreen(

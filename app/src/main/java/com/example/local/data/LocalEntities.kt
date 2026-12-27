@@ -28,9 +28,10 @@ data class PinnedLocalAppEntity(
 )
 
 /**
- * Local customizable phone/launcher profile stored offline in Room.
- * NOTE: Profiles customize launcher layout and isolate SN app-scoped storage;
- * they do NOT run separate Android OS kernels unless hardware virtualization is available.
+ * Isolated local Cloud Phone profile stored offline in Room.
+ * Each profile owns its own settings, wallpaper, layout, app shortcut list,
+ * and separate app-scoped storage folder (`filesDir/profiles/<storageFolderName>`).
+ * NOTE: Profiles do NOT run separate Android OS kernels unless real hardware virtualization exists.
  */
 @Entity(tableName = "local_device_profiles")
 data class LocalDeviceProfileEntity(
@@ -43,6 +44,17 @@ data class LocalDeviceProfileEntity(
     val showDock: Boolean = true,
     val storageFolderName: String = "",
     val isDefault: Boolean = false,
+    // Internal per-profile Cloud Phone Settings (never alter or open host Android Settings)
+    val accentKey: String = "cobalt",
+    val brightnessPercent: Int = 100,
+    val soundEnabled: Boolean = true,
+    val vibrationEnabled: Boolean = true,
+    val notificationsEnabled: Boolean = true,
+    val batterySaverMode: Boolean = false,
+    val profileWifiTag: Boolean = true,
+    val profileBluetoothTag: Boolean = false,
+    val profileAirplaneTag: Boolean = false,
+    val profileNotes: String = "",
     val createdAtMs: Long = System.currentTimeMillis()
 )
 
@@ -54,5 +66,6 @@ data class ProfileShortcutEntity(
     val label: String,
     val pageIndex: Int = 0,
     val folderName: String? = null,
+    val isInternal: Boolean = false,
     val addedAtMs: Long = System.currentTimeMillis()
 )

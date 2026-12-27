@@ -112,19 +112,19 @@ fun SnLocalSettingsScreen(
             GlowCard(glowEnabled = false) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Android System Shortcuts",
+                        text = "Host Android System Shortcuts (Leaves App)",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { onOpenSystemSetting(Settings.ACTION_SETTINGS, "Android Settings") },
+                            onClick = { onOpenSystemSetting(Settings.ACTION_SETTINGS, "Host Android Settings") },
                             border = BorderStroke(1.dp, ObsidianCardBorder),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Settings, contentDescription = null, tint = CyberCyan)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("System", color = Color.White)
+                            Text("Host System", color = Color.White)
                         }
                         OutlinedButton(
                             onClick = { onOpenSystemSetting(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "Install Unknown Apps") },

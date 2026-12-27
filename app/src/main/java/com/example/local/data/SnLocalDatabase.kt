@@ -94,7 +94,7 @@ interface ProfileShortcutDao {
         LocalDeviceProfileEntity::class,
         ProfileShortcutEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class SnLocalDatabase : RoomDatabase() {

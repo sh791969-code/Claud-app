@@ -1,6 +1,6 @@
 package com.example.local.ui
 
-import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,8 +38,10 @@ import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
@@ -52,15 +53,15 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Square
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +93,9 @@ import com.example.local.LocalNavDestination
 import com.example.local.SnLocalUiState
 import com.example.local.data.LocalDeviceProfileEntity
 import com.example.local.data.ProfileShortcutEntity
+import com.example.local.system.CloudAppLaunchOutcome
+import com.example.local.system.CloudPhoneIsolationPolicy
+import com.example.local.system.InternalCloudApp
 import com.example.local.system.LocalAppItem
 import com.example.local.system.LocalRootState
 import com.example.ui.theme.CyberCyan
@@ -111,17 +115,26 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Strictly isolated Cloud Phone UI.
+ * ZERO host-app redirections, ZERO Intent.ACTION_DIAL, ZERO Settings.ACTION_* launches.
+ * Every built-in app opens internally; every unsupported external app displays a clear "Not Supported" modal.
+ */
 @Composable
 fun SnRealisticPhoneScreen(
     state: SnLocalUiState,
     activeProfile: LocalDeviceProfileEntity?,
+    profileStorageBytes: Long,
     shortcuts: List<ProfileShortcutEntity>,
-    onLaunchApp: (LocalAppItem) -> Unit,
-    onLaunchPackage: (String, String) -> Unit,
-    onOpenSystemSetting: (String, String) -> Unit,
+    onUpdateProfile: (LocalDeviceProfileEntity) -> Unit,
+    onClearProfileFiles: (LocalDeviceProfileEntity) -> Unit,
+    onStorageChanged: () -> Unit,
     onAddShortcut: (LocalAppItem, Int, String?) -> Unit,
     onRemoveShortcut: (Long) -> Unit,
     onToggleTorch: () -> Unit,
+    onRefreshMonitor: () -> Unit,
+    onPassiveRootRefresh: () -> Unit,
+    onVerifyRoot: () -> Unit,
     onNavigate: (LocalNavDestination) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -131,6 +144,9 @@ fun SnRealisticPhoneScreen(
     var showShade by remember { mutableStateOf(false) }
     var showDrawer by remember { mutableStateOf(false) }
     var openFolderName by remember { mutableStateOf<String?>(null) }
+    var activeInternalApp by remember { mutableStateOf<InternalCloudApp?>(null) }
+    var blockedOutcome by remember { mutableStateOf<Pair<CloudAppLaunchOutcome.NotSupported, Long?>?>(null) }
+    var shadeNotice by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -140,12 +156,53 @@ fun SnRealisticPhoneScreen(
         }
     }
 
+    val safeProfile = activeProfile ?: LocalDeviceProfileEntity(
+        id = 0L,
+        name = "Primary Profile",
+        storageFolderName = "profile_default",
+        isDefault = true
+    )
+
+    val handleCloudLaunch: (String, String, Long?) -> Unit = { pkg, label, shortcutId ->
+        when (val outcome = CloudPhoneIsolationPolicy.resolveLaunch(pkg, label)) {
+            is CloudAppLaunchOutcome.OpenInternal -> {
+                showDrawer = false
+                showShade = false
+                openFolderName = null
+                if (outcome.app == InternalCloudApp.PROFILES) {
+                    onNavigate(LocalNavDestination.PROFILES)
+                } else {
+                    activeInternalApp = outcome.app
+                }
+            }
+            is CloudAppLaunchOutcome.NotSupported -> {
+                showDrawer = false
+                openFolderName = null
+                blockedOutcome = outcome to shortcutId
+            }
+        }
+    }
+
+    // Layered BackHandler keeps navigation strictly inside Cloud Phone
+    BackHandler(
+        enabled = blockedOutcome != null || openFolderName != null || showDrawer || activeInternalApp != null || showShade || pagerState.currentPage != 0
+    ) {
+        when {
+            blockedOutcome != null -> blockedOutcome = null
+            openFolderName != null -> openFolderName = null
+            showDrawer -> showDrawer = false
+            activeInternalApp != null -> activeInternalApp = null
+            showShade -> showShade = false
+            pagerState.currentPage != 0 -> scope.launch { pagerState.animateScrollToPage(0) }
+        }
+    }
+
     val snap = state.telemetry
     val batteryPct = snap?.battery?.percent ?: 0
     val netLabel = snap?.network?.transportLabel ?: "Offline"
     val appByPkg = remember(state.installedApps) { state.installedApps.associateBy { it.packageName } }
-    val cols = (activeProfile?.gridColumns ?: 4).coerceIn(4, 5)
-    val profileWallpaper = activeProfile?.wallpaperKey ?: "cobalt_glass"
+    val cols = CloudPhoneIsolationPolicy.clampGridColumns(safeProfile.gridColumns)
+    val dimAlpha = ((100 - CloudPhoneIsolationPolicy.clampBrightness(safeProfile.brightnessPercent)) / 100f) * 0.65f
 
     val page0Folders = remember(shortcuts) {
         shortcuts.filter { it.pageIndex == 0 && !it.folderName.isNullOrBlank() }
@@ -161,17 +218,16 @@ fun SnRealisticPhoneScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         // Wallpaper Background
         ProfileWallpaperBackground(
-            wallpaperKey = profileWallpaper,
+            wallpaperKey = safeProfile.wallpaperKey,
             modifier = Modifier.fillMaxSize()
         )
-        // Subtle dark scrim for crisp text readability
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.35f),
+                            Color.Black.copy(alpha = 0.36f),
                             Color.Black.copy(alpha = 0.14f),
                             Color.Black.copy(alpha = 0.58f)
                         )
@@ -180,11 +236,11 @@ fun SnRealisticPhoneScreen(
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Realistic Android Status Bar (tap or swipe down for Quick Settings & Notifications)
+            // Realistic Status Bar (always opens INTERNAL Quick Settings Shade)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.30f))
+                    .background(Color.Black.copy(alpha = 0.32f))
                     .pointerInput(Unit) {
                         detectVerticalDragGestures { _, dragAmount ->
                             if (dragAmount > 14f) showShade = true
@@ -198,286 +254,335 @@ fun SnRealisticPhoneScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(clockTime, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                    Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = CyberCyan, modifier = Modifier.size(14.dp))
+                    if (safeProfile.notificationsEnabled) {
+                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = CyberCyan, modifier = Modifier.size(14.dp))
+                    }
+                    Icon(Icons.Filled.Shield, contentDescription = "Isolated", tint = EmeraldMint, modifier = Modifier.size(13.dp))
                     Text(
-                        text = "HOST ANDROID ${snap?.specs?.androidVersion ?: ""}",
+                        text = "ISOLATED • ${safeProfile.name}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.8f)
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(Icons.Filled.Wifi, contentDescription = netLabel, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Icon(
+                        if (safeProfile.profileAirplaneTag) Icons.Filled.AirplanemodeActive else Icons.Filled.Wifi,
+                        contentDescription = netLabel,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Icon(Icons.Filled.SignalCellularAlt, contentDescription = "Signal", tint = Color.White, modifier = Modifier.size(14.dp))
-                    Icon(Icons.Filled.BatteryChargingFull, contentDescription = "Battery", tint = EmeraldMint, modifier = Modifier.size(16.dp))
+                    Icon(
+                        if (safeProfile.batterySaverMode) Icons.Filled.BatterySaver else Icons.Filled.BatteryChargingFull,
+                        contentDescription = "Battery",
+                        tint = if (safeProfile.batterySaverMode) RealmeAmber else EmeraldMint,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Text("$batteryPct%", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
                 }
             }
 
-            // Subtle Profile Indicator Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(
-                    color = ObsidianSurface.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.4f)),
-                    modifier = Modifier.clickable { onNavigate(LocalNavDestination.PROFILES) }
-                ) {
-                    Text(
-                        text = activeProfile?.name ?: "Primary Profile",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = CyberCyan,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        maxLines = 1
-                    )
+            // Active Internal App View (Settings, Files, Notes, Calculator, Monitor, Root Check)
+            val currentInternal = activeInternalApp
+            if (currentInternal != null) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (currentInternal) {
+                        InternalCloudApp.SETTINGS -> InternalCloudSettingsScreen(
+                            profile = safeProfile,
+                            storageBytes = profileStorageBytes,
+                            onUpdateProfile = onUpdateProfile,
+                            onClearProfileFiles = { onClearProfileFiles(safeProfile) },
+                            onBack = { activeInternalApp = null }
+                        )
+                        InternalCloudApp.FILES -> InternalProfileFilesScreen(
+                            profile = safeProfile,
+                            onStorageChanged = onStorageChanged,
+                            onBack = { activeInternalApp = null }
+                        )
+                        InternalCloudApp.NOTES -> InternalNotesAppScreen(
+                            profile = safeProfile,
+                            onSaveNotes = { txt -> onUpdateProfile(safeProfile.copy(profileNotes = txt)) },
+                            onBack = { activeInternalApp = null }
+                        )
+                        InternalCloudApp.CALCULATOR -> InternalCalculatorAppScreen(
+                            profileName = safeProfile.name,
+                            onBack = { activeInternalApp = null }
+                        )
+                        InternalCloudApp.DEVICE_INFO -> Box(modifier = Modifier.fillMaxSize().background(ObsidianBg)) {
+                            SnLocalDeviceInfoScreen(
+                                state = state,
+                                glowEnabled = true,
+                                onRefresh = onRefreshMonitor
+                            )
+                        }
+                        InternalCloudApp.ROOT_CHECK -> Box(modifier = Modifier.fillMaxSize().background(ObsidianBg)) {
+                            SnLocalRootScreen(
+                                state = state,
+                                glowEnabled = true,
+                                onPassiveRefresh = onPassiveRootRefresh,
+                                onVerifyRoot = onVerifyRoot
+                            )
+                        }
+                        InternalCloudApp.PROFILES -> Unit
+                    }
                 }
-                Surface(
-                    color = ObsidianSurface.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(50),
+            } else {
+                // Profile Indicator + Quick Settings Button
+                Row(
                     modifier = Modifier
-                        .clickable { showShade = true }
-                        .testTag("open_quick_settings_chip")
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Shade", tint = Color.White, modifier = Modifier.size(14.dp))
-                        Text("Quick Settings", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                    }
-                }
-            }
-
-            // Multi-Page Android Home Screen
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) { page ->
-                if (page == 0) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Clock & Date Widget
-                        if (activeProfile?.showClockWidget != false) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = clockTime,
-                                    style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Light),
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = clockDate,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = CyberCyan
-                                )
-                            }
-                        }
-
-                        // Real Live Hardware Widget
-                        if (activeProfile?.showSystemWidget != false && snap != null) {
-                            Surface(
-                                color = ObsidianSurface.copy(alpha = 0.68f),
-                                shape = RoundedCornerShape(20.dp),
-                                border = BorderStroke(1.dp, ObsidianCardBorder.copy(alpha = 0.85f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onNavigate(LocalNavDestination.DEVICE_INFO) }
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    MiniWidgetStat(Icons.Filled.Memory, "RAM", "${snap.ram.usedPercent}%", CyberCyan)
-                                    MiniWidgetStat(Icons.Filled.Storage, "Free", formatLocalBytes(snap.storage.availableBytes), EmeraldMint)
-                                    MiniWidgetStat(Icons.Filled.DeveloperBoard, "CPU", "${snap.cpu.coreCount} Cores", ElectricBlueBright)
-                                    MiniWidgetStat(Icons.Filled.BatteryChargingFull, "Batt", "${snap.battery.percent}%", RealmeAmber)
-                                }
-                            }
-                        }
-
-                        // Search Pill (opens App Drawer)
-                        Surface(
-                            color = ObsidianSurface.copy(alpha = 0.62f),
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showDrawer = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(Icons.Filled.Search, contentDescription = "Search apps", tint = CyberCyan, modifier = Modifier.size(18.dp))
-                                Text("Search installed apps & tools...", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
-                            }
-                        }
-
-                        // Folders + App Shortcuts Grid
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(cols),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            // Built-in Local Tools Folder
-                            item(key = "folder_sn_tools") {
-                                HomeFolderTile(
-                                    name = "SN Tools",
-                                    accent = ElectricBlueBright,
-                                    count = 4,
-                                    onClick = { openFolderName = "__SN_TOOLS__" }
-                                )
-                            }
-                            // User-created Folders
-                            items(page0Folders.keys.toList(), key = { "folder_$it" }) { fName ->
-                                HomeFolderTile(
-                                    name = fName,
-                                    accent = CyberCyan,
-                                    count = page0Folders[fName]?.size ?: 0,
-                                    onClick = { openFolderName = fName }
-                                )
-                            }
-                            // User-pinned App Shortcuts on Page 1
-                            items(page0Direct, key = { "sc_${it.id}" }) { sc ->
-                                val app = appByPkg[sc.packageName]
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable {
-                                            if (app != null) onLaunchApp(app) else onLaunchPackage(sc.packageName, sc.label)
-                                        }
-                                        .padding(4.dp)
-                                ) {
-                                    AppDrawableIcon(drawable = app?.icon, fallbackLabel = sc.label, size = 50.dp)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = sc.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-                            // Add shortcut button
-                            item(key = "add_app_shortcut") {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { showDrawer = true }
-                                        .padding(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(50.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(ObsidianSurface.copy(alpha = 0.72f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Filled.Add, contentDescription = "Add app", tint = CyberCyan, modifier = Modifier.size(26.dp))
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text("Add App", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // Page 2: System Controls & Secondary Shortcuts
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    Surface(
+                        color = ObsidianSurface.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.45f)),
+                        modifier = Modifier.clickable { onNavigate(LocalNavDestination.PROFILES) }
                     ) {
                         Text(
-                            text = "Workspace & System",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            text = "HOST ANDROID ${snap?.specs?.androidVersion ?: ""} • ${safeProfile.name}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = CyberCyan,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            maxLines = 1
                         )
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(cols),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                    }
+                    Surface(
+                        color = ObsidianSurface.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .clickable { showShade = true }
+                            .testTag("open_quick_settings_chip")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            item { BuiltInTile("App Manager", Icons.Filled.Apps, ElectricBlueBright) { onNavigate(LocalNavDestination.APPS) } }
-                            item { BuiltInTile("Files (SAF)", Icons.Filled.Folder, RealmeAmber) { onNavigate(LocalNavDestination.FILES) } }
-                            item { BuiltInTile("Root Check", Icons.Filled.AdminPanelSettings, ErrorRed) { onNavigate(LocalNavDestination.ROOT) } }
-                            item { BuiltInTile("Hardware", Icons.Filled.DeveloperBoard, CyberCyan) { onNavigate(LocalNavDestination.DEVICE_INFO) } }
-                            item { BuiltInTile("Profiles", Icons.Filled.Tune, EmeraldMint) { onNavigate(LocalNavDestination.PROFILES) } }
-                            item { BuiltInTile("Settings", Icons.Filled.Settings, Color(0xFF93C5FD)) { onNavigate(LocalNavDestination.SETTINGS) } }
-                            items(page1Shortcuts, key = { "p1_${it.id}" }) { sc ->
-                                val app = appByPkg[sc.packageName]
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Shade", tint = Color.White, modifier = Modifier.size(14.dp))
+                            Text("Quick Settings", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        }
+                    }
+                }
+
+                // Multi-Page Home Screen
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) { page ->
+                    if (page == 0) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (safeProfile.showClockWidget) {
                                 Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable {
-                                            if (app != null) onLaunchApp(app) else onLaunchPackage(sc.packageName, sc.label)
-                                        }
-                                        .padding(4.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    AppDrawableIcon(drawable = app?.icon, fallbackLabel = sc.label, size = 50.dp)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(sc.label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(clockTime, style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Light), color = Color.White)
+                                    Text(clockDate, style = MaterialTheme.typography.titleSmall, color = CyberCyan)
+                                }
+                            }
+
+                            if (safeProfile.showSystemWidget && snap != null) {
+                                Surface(
+                                    color = ObsidianSurface.copy(alpha = 0.70f),
+                                    shape = RoundedCornerShape(20.dp),
+                                    border = BorderStroke(1.dp, ObsidianCardBorder.copy(alpha = 0.85f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { handleCloudLaunch(InternalCloudApp.DEVICE_INFO.packageId, "Monitor", null) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MiniWidgetStat(Icons.Filled.Memory, "RAM", "${snap.ram.usedPercent}%", CyberCyan)
+                                        MiniWidgetStat(Icons.Filled.Storage, "Profile", formatLocalBytes(profileStorageBytes), EmeraldMint)
+                                        MiniWidgetStat(Icons.Filled.DeveloperBoard, "CPU", "${snap.cpu.coreCount} Cores", ElectricBlueBright)
+                                        MiniWidgetStat(Icons.Filled.BatteryChargingFull, "Batt", "${snap.battery.percent}%", RealmeAmber)
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                color = ObsidianSurface.copy(alpha = 0.62f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showDrawer = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Filled.Search, contentDescription = "Search apps", tint = CyberCyan, modifier = Modifier.size(18.dp))
+                                    Text("Search Cloud Phone apps...", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f))
+                                }
+                            }
+
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(cols),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                item(key = "builtin_settings") {
+                                    BuiltInTile("Settings", Icons.Filled.Settings, ElectricBlueBright, tag = "home_icon_settings") {
+                                        handleCloudLaunch(InternalCloudApp.SETTINGS.packageId, "Settings", null)
+                                    }
+                                }
+                                item(key = "builtin_files") {
+                                    BuiltInTile("Files", Icons.Filled.Folder, RealmeAmber, tag = "home_icon_files") {
+                                        handleCloudLaunch(InternalCloudApp.FILES.packageId, "Files", null)
+                                    }
+                                }
+                                item(key = "builtin_notes") {
+                                    BuiltInTile("Notes", Icons.Filled.Description, CyberCyan, tag = "home_icon_notes") {
+                                        handleCloudLaunch(InternalCloudApp.NOTES.packageId, "Notes", null)
+                                    }
+                                }
+                                item(key = "builtin_calc") {
+                                    BuiltInTile("Calculator", Icons.Filled.Calculate, EmeraldMint, tag = "home_icon_calc") {
+                                        handleCloudLaunch(InternalCloudApp.CALCULATOR.packageId, "Calculator", null)
+                                    }
+                                }
+                                item(key = "folder_sn_tools") {
+                                    HomeFolderTile("Tools", ElectricBlueBright, 4) { openFolderName = "__SN_TOOLS__" }
+                                }
+                                items(page0Folders.keys.toList(), key = { "folder_$it" }) { fName ->
+                                    HomeFolderTile(fName, CyberCyan, page0Folders[fName]?.size ?: 0) {
+                                        openFolderName = fName
+                                    }
+                                }
+                                items(page0Direct, key = { "sc_${it.id}" }) { sc ->
+                                    val app = appByPkg[sc.packageName]
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { handleCloudLaunch(sc.packageName, sc.label, sc.id) }
+                                            .padding(4.dp)
+                                    ) {
+                                        AppDrawableIcon(drawable = app?.icon, fallbackLabel = sc.label, size = 50.dp)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = sc.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                                item(key = "add_app_shortcut") {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { showDrawer = true }
+                                            .padding(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(50.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(ObsidianSurface.copy(alpha = 0.72f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.Add, contentDescription = "Open drawer", tint = CyberCyan, modifier = Modifier.size(26.dp))
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("All Apps", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(
+                                text = "${safeProfile.name} • Utilities",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(cols),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                item { BuiltInTile("Settings", Icons.Filled.Settings, ElectricBlueBright) { handleCloudLaunch(InternalCloudApp.SETTINGS.packageId, "Settings", null) } }
+                                item { BuiltInTile("Files", Icons.Filled.Folder, RealmeAmber) { handleCloudLaunch(InternalCloudApp.FILES.packageId, "Files", null) } }
+                                item { BuiltInTile("Notes", Icons.Filled.Description, CyberCyan) { handleCloudLaunch(InternalCloudApp.NOTES.packageId, "Notes", null) } }
+                                item { BuiltInTile("Calculator", Icons.Filled.Calculate, EmeraldMint) { handleCloudLaunch(InternalCloudApp.CALCULATOR.packageId, "Calculator", null) } }
+                                item { BuiltInTile("Monitor", Icons.Filled.DeveloperBoard, CyberCyan) { handleCloudLaunch(InternalCloudApp.DEVICE_INFO.packageId, "Monitor", null) } }
+                                item { BuiltInTile("Root Check", Icons.Filled.AdminPanelSettings, ErrorRed) { handleCloudLaunch(InternalCloudApp.ROOT_CHECK.packageId, "Root Check", null) } }
+                                item { BuiltInTile("Profiles", Icons.Filled.Tune, EmeraldMint) { handleCloudLaunch(InternalCloudApp.PROFILES.packageId, "Profiles", null) } }
+                                items(page1Shortcuts, key = { "p1_${it.id}" }) { sc ->
+                                    val app = appByPkg[sc.packageName]
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { handleCloudLaunch(sc.packageName, sc.label, sc.id) }
+                                            .padding(4.dp)
+                                    ) {
+                                        AppDrawableIcon(drawable = app?.icon, fallbackLabel = sc.label, size = 50.dp)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(sc.label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Page Indicator Dots + App Drawer Handle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showDrawer = true }
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(2) { idx ->
-                    val selected = pagerState.currentPage == idx
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .size(if (selected) 8.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) CyberCyan else Color.White.copy(alpha = 0.4f))
-                    )
+                // Page Indicators + Drawer Handle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDrawer = true }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(2) { idx ->
+                        val selected = pagerState.currentPage == idx
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .size(if (selected) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) CyberCyan else Color.White.copy(alpha = 0.4f))
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text("Apps Drawer", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
                 }
-                Spacer(Modifier.width(10.dp))
-                Text("Apps Drawer", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
             }
 
-            // Bottom Smartphone Dock
-            if (activeProfile?.showDock != false) {
+            // Bottom Dock — STRICTLY ISOLATED (Zero host redirects!)
+            if (safeProfile.showDock && activeInternalApp == null) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.48f),
+                    color = Color.Black.copy(alpha = 0.50f),
                     shape = RoundedCornerShape(22.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                     modifier = Modifier
@@ -485,62 +590,80 @@ fun SnRealisticPhoneScreen(
                         .padding(horizontal = 14.dp, vertical = 4.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DockIcon("Phone", Icons.Filled.Phone, EmeraldMint) {
-                            onOpenSystemSetting(android.content.Intent.ACTION_DIAL, "Phone")
+                        DockIcon("Phone", Icons.Filled.Phone, EmeraldMint, "dock_phone") {
+                            handleCloudLaunch("sn.internal.dialer", "Phone", null)
                         }
-                        DockIcon("Apps", Icons.Filled.Apps, ElectricBlueBright) { showDrawer = true }
-                        DockIcon("Files", Icons.Filled.Folder, RealmeAmber) { onNavigate(LocalNavDestination.FILES) }
-                        DockIcon("Browser", Icons.Filled.Language, CyberCyan) {
-                            onLaunchPackage("com.android.chrome", "Browser")
+                        DockIcon("Apps", Icons.Filled.Apps, ElectricBlueBright, "dock_apps") {
+                            showDrawer = true
                         }
-                        DockIcon("Settings", Icons.Filled.Settings, Color(0xFF93C5FD)) {
-                            onOpenSystemSetting(Settings.ACTION_SETTINGS, "Android Settings")
+                        DockIcon("Files", Icons.Filled.Folder, RealmeAmber, "dock_files") {
+                            handleCloudLaunch(InternalCloudApp.FILES.packageId, "Files", null)
+                        }
+                        DockIcon("Browser", Icons.Filled.Language, CyberCyan, "dock_browser") {
+                            handleCloudLaunch("sn.internal.browser", "Browser", null)
+                        }
+                        DockIcon("Settings", Icons.Filled.Settings, Color(0xFF93C5FD), "dock_settings") {
+                            handleCloudLaunch(InternalCloudApp.SETTINGS.packageId, "Settings", null)
                         }
                     }
                 }
             }
 
-            // Realistic Android 3-Button Navigation Bar
+            // Internal 3-Button Android Navigation Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.58f))
+                    .background(Color.Black.copy(alpha = 0.62f))
                     .padding(vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    when {
-                        openFolderName != null -> openFolderName = null
-                        showDrawer -> showDrawer = false
-                        showShade -> showShade = false
-                        pagerState.currentPage != 0 -> scope.launch { pagerState.animateScrollToPage(0) }
-                        else -> onNavigate(LocalNavDestination.PROFILES)
-                    }
-                }) {
+                IconButton(
+                    onClick = {
+                        when {
+                            openFolderName != null -> openFolderName = null
+                            showDrawer -> showDrawer = false
+                            activeInternalApp != null -> activeInternalApp = null
+                            showShade -> showShade = false
+                            pagerState.currentPage != 0 -> scope.launch { pagerState.animateScrollToPage(0) }
+                            else -> onNavigate(LocalNavDestination.PROFILES)
+                        }
+                    },
+                    modifier = Modifier.testTag("cloud_nav_back")
+                ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(21.dp))
                 }
-                IconButton(onClick = {
-                    openFolderName = null
-                    showDrawer = false
-                    showShade = false
-                    scope.launch { pagerState.animateScrollToPage(0) }
-                }) {
+                IconButton(
+                    onClick = {
+                        openFolderName = null
+                        showDrawer = false
+                        activeInternalApp = null
+                        showShade = false
+                        scope.launch { pagerState.animateScrollToPage(0) }
+                    },
+                    modifier = Modifier.testTag("cloud_nav_home")
+                ) {
                     Icon(Icons.Filled.Circle, contentDescription = "Home", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
-                IconButton(onClick = { onNavigate(LocalNavDestination.PROFILES) }) {
-                    Icon(Icons.Filled.Square, contentDescription = "Profiles Switcher", tint = Color.White, modifier = Modifier.size(15.dp))
+                IconButton(
+                    onClick = {
+                        activeInternalApp = null
+                        showDrawer = false
+                        showShade = false
+                        onNavigate(LocalNavDestination.PROFILES)
+                    },
+                    modifier = Modifier.testTag("cloud_nav_profiles")
+                ) {
+                    Icon(Icons.Filled.Square, contentDescription = "Switch Profile", tint = Color.White, modifier = Modifier.size(15.dp))
                 }
             }
         }
 
-        // Expandable Notification Panel & Quick Settings Shade
+        // Quick Settings & Notifications Shade (100% INTERNAL — Zero Host Settings!)
         AnimatedVisibility(
             visible = showShade,
             enter = slideInVertically { -it } + fadeIn(),
@@ -549,41 +672,86 @@ fun SnRealisticPhoneScreen(
             QuickSettingsShadeOverlay(
                 clockTime = clockTime,
                 clockDate = clockDate,
+                profile = safeProfile,
                 state = state,
-                torchEnabled = state.torchEnabled,
+                shadeNotice = shadeNotice,
+                onToggleWifi = {
+                    val next = !safeProfile.profileWifiTag
+                    onUpdateProfile(safeProfile.copy(profileWifiTag = next))
+                    shadeNotice = "Wi-Fi preference saved locally (${if (next) "ON" else "OFF"}). Host Android Wi-Fi is isolated."
+                },
+                onToggleBluetooth = {
+                    val next = !safeProfile.profileBluetoothTag
+                    onUpdateProfile(safeProfile.copy(profileBluetoothTag = next))
+                    shadeNotice = "Bluetooth preference saved locally (${if (next) "ON" else "OFF"}). Host Bluetooth is isolated."
+                },
                 onToggleTorch = onToggleTorch,
-                onOpenSetting = { action, title ->
+                onOpenInternalDisplay = {
                     showShade = false
-                    onOpenSystemSetting(action, title)
+                    activeInternalApp = InternalCloudApp.SETTINGS
+                },
+                onToggleSound = {
+                    val next = !safeProfile.soundEnabled
+                    onUpdateProfile(safeProfile.copy(soundEnabled = next))
+                    shadeNotice = "Cloud Phone sound preference: ${if (next) "ON" else "Muted"}."
+                },
+                onToggleAirplane = {
+                    val next = !safeProfile.profileAirplaneTag
+                    onUpdateProfile(safeProfile.copy(profileAirplaneTag = next))
+                    shadeNotice = "Airplane UI flag: ${if (next) "ON" else "OFF"}. Host cellular radio is not altered."
+                },
+                onToggleBatterySaver = {
+                    val next = !safeProfile.batterySaverMode
+                    onUpdateProfile(safeProfile.copy(batterySaverMode = next, brightnessPercent = if (next) 55 else 100))
+                    shadeNotice = "Internal Battery Saver dim mode: ${if (next) "ON (55% brightness)" else "OFF"}."
+                },
+                onOpenInternalSettings = {
+                    showShade = false
+                    activeInternalApp = InternalCloudApp.SETTINGS
                 },
                 onOpenRoot = {
                     showShade = false
-                    onNavigate(LocalNavDestination.ROOT)
+                    activeInternalApp = InternalCloudApp.ROOT_CHECK
                 },
                 onOpenMonitor = {
                     showShade = false
-                    onNavigate(LocalNavDestination.DEVICE_INFO)
+                    activeInternalApp = InternalCloudApp.DEVICE_INFO
                 },
-                onDismiss = { showShade = false }
+                onDismiss = {
+                    shadeNotice = null
+                    showShade = false
+                }
             )
         }
 
-        // Expandable App Drawer Overlay
+        // Per-Profile App Drawer Overlay (Zero host app launches!)
         AnimatedVisibility(
             visible = showDrawer,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut()
         ) {
             AppDrawerOverlay(
-                apps = state.installedApps,
-                onLaunch = {
-                    showDrawer = false
-                    onLaunchApp(it)
+                profileName = safeProfile.name,
+                externalApps = state.installedApps,
+                onLaunchInternal = { app ->
+                    handleCloudLaunch(app.packageId, app.label, null)
                 },
-                onPin = { app ->
-                    onAddShortcut(app, pagerState.currentPage, null)
+                onClickExternal = { ext ->
+                    handleCloudLaunch(ext.packageName, ext.label, null)
+                },
+                onPinExternal = { ext ->
+                    onAddShortcut(ext, pagerState.currentPage, null)
                 },
                 onClose = { showDrawer = false }
+            )
+        }
+
+        // Real Internal Brightness Dim Overlay (controlled by Cloud Phone Settings slider)
+        if (dimAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = dimAlpha))
             )
         }
     }
@@ -595,7 +763,7 @@ fun SnRealisticPhoneScreen(
             containerColor = ObsidianSurface,
             title = {
                 Text(
-                    text = if (folderKey == "__SN_TOOLS__") "SN Tools" else folderKey,
+                    text = if (folderKey == "__SN_TOOLS__") "SN Internal Tools" else folderKey,
                     color = Color.White,
                     fontWeight = FontWeight.Bold
                 )
@@ -603,17 +771,17 @@ fun SnRealisticPhoneScreen(
             text = {
                 if (folderKey == "__SN_TOOLS__") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FolderActionRow("App Manager & APK Installer", Icons.Filled.Apps, ElectricBlueBright) {
-                            openFolderName = null; onNavigate(LocalNavDestination.APPS)
+                        FolderActionRow("Cloud Phone Settings", Icons.Filled.Settings, ElectricBlueBright) {
+                            handleCloudLaunch(InternalCloudApp.SETTINGS.packageId, "Settings", null)
                         }
-                        FolderActionRow("Local File Manager (SAF)", Icons.Filled.Folder, RealmeAmber) {
-                            openFolderName = null; onNavigate(LocalNavDestination.FILES)
+                        FolderActionRow("Isolated Profile Files", Icons.Filled.Folder, RealmeAmber) {
+                            handleCloudLaunch(InternalCloudApp.FILES.packageId, "Files", null)
                         }
                         FolderActionRow("Root Verification Manager", Icons.Filled.AdminPanelSettings, ErrorRed) {
-                            openFolderName = null; onNavigate(LocalNavDestination.ROOT)
+                            handleCloudLaunch(InternalCloudApp.ROOT_CHECK.packageId, "Root Check", null)
                         }
                         FolderActionRow("Live Hardware Monitor", Icons.Filled.DeveloperBoard, CyberCyan) {
-                            openFolderName = null; onNavigate(LocalNavDestination.DEVICE_INFO)
+                            handleCloudLaunch(InternalCloudApp.DEVICE_INFO.packageId, "Monitor", null)
                         }
                     }
                 } else {
@@ -625,10 +793,7 @@ fun SnRealisticPhoneScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        openFolderName = null
-                                        if (app != null) onLaunchApp(app) else onLaunchPackage(sc.packageName, sc.label)
-                                    }
+                                    .clickable { handleCloudLaunch(sc.packageName, sc.label, sc.id) }
                                     .padding(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -648,16 +813,36 @@ fun SnRealisticPhoneScreen(
             }
         )
     }
+
+    // Strict Isolation "Not Supported" Modal
+    blockedOutcome?.let { (notSupported, shortcutId) ->
+        NotSupportedIsolationDialog(
+            blocked = notSupported,
+            canRemoveShortcut = shortcutId != null,
+            onRemoveShortcut = {
+                if (shortcutId != null) onRemoveShortcut(shortcutId)
+                blockedOutcome = null
+            },
+            onDismiss = { blockedOutcome = null }
+        )
+    }
 }
 
 @Composable
 private fun QuickSettingsShadeOverlay(
     clockTime: String,
     clockDate: String,
+    profile: LocalDeviceProfileEntity,
     state: SnLocalUiState,
-    torchEnabled: Boolean,
+    shadeNotice: String?,
+    onToggleWifi: () -> Unit,
+    onToggleBluetooth: () -> Unit,
     onToggleTorch: () -> Unit,
-    onOpenSetting: (String, String) -> Unit,
+    onOpenInternalDisplay: () -> Unit,
+    onToggleSound: () -> Unit,
+    onToggleAirplane: () -> Unit,
+    onToggleBatterySaver: () -> Unit,
+    onOpenInternalSettings: () -> Unit,
     onOpenRoot: () -> Unit,
     onOpenMonitor: () -> Unit,
     onDismiss: () -> Unit
@@ -674,7 +859,7 @@ private fun QuickSettingsShadeOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = false) {},
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -683,65 +868,60 @@ private fun QuickSettingsShadeOverlay(
             ) {
                 Column {
                     Text(clockTime, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                    Text(clockDate, style = MaterialTheme.typography.labelSmall, color = CyberCyan)
+                    Text("$clockDate • ${profile.name}", style = MaterialTheme.typography.labelSmall, color = CyberCyan)
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Filled.Close, contentDescription = "Close shade", tint = Color.White)
                 }
             }
 
-            // Real Quick Settings Grid
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QsTile("Wi-Fi", snap?.network?.transportLabel ?: "Settings", Icons.Filled.Wifi, snap?.network?.isConnected == true, Modifier.weight(1f)) {
-                        onOpenSetting(Settings.ACTION_WIFI_SETTINGS, "Wi-Fi")
-                    }
-                    QsTile("Bluetooth", "System", Icons.Filled.Bluetooth, false, Modifier.weight(1f)) {
-                        onOpenSetting(Settings.ACTION_BLUETOOTH_SETTINGS, "Bluetooth")
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QsTile("Torch", if (torchEnabled) "ON" else "OFF", if (torchEnabled) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff, torchEnabled, Modifier.weight(1f)) {
-                        onToggleTorch()
-                    }
-                    QsTile("Display", "Brightness", Icons.Filled.Brightness6, false, Modifier.weight(1f)) {
-                        onOpenSetting(Settings.ACTION_DISPLAY_SETTINGS, "Display")
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QsTile("Sound", "Volume", Icons.Filled.VolumeUp, false, Modifier.weight(1f)) {
-                        onOpenSetting(Settings.ACTION_SOUND_SETTINGS, "Sound")
-                    }
-                    QsTile("Airplane", "Network", Icons.Filled.AirplanemodeActive, false, Modifier.weight(1f)) {
-                        onOpenSetting(Settings.ACTION_AIRPLANE_MODE_SETTINGS, "Airplane Mode")
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QsTile("Battery", "${snap?.battery?.percent ?: 0}%", Icons.Filled.BatterySaver, snap?.battery?.isCharging == true, Modifier.weight(1f)) {
-                        onOpenSetting(Settings.ACTION_BATTERY_SAVER_SETTINGS, "Battery")
-                    }
-                    QsTile("Settings", "System", Icons.Filled.Settings, false, Modifier.weight(1f)) {
-                        onOpenSetting(Settings.ACTION_SETTINGS, "Android Settings")
-                    }
+            if (!shadeNotice.isNullOrBlank()) {
+                Surface(
+                    color = ElectricBlue.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(shadeNotice, color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(10.dp))
                 }
             }
 
-            // Live Honest Notification Cards
-            Text("Device Status Notifications", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            NotificationCard(
-                title = "Host Hardware Live",
-                body = snap?.let {
-                    "${it.specs.model} • Android ${it.specs.androidVersion} • RAM ${it.ram.availableMb} MB free • ${"%.1f".format(it.battery.temperatureC)} °C"
-                } ?: "Reading hardware metrics...",
-                accent = CyberCyan,
-                onClick = onOpenMonitor
-            )
-            NotificationCard(
-                title = "Root Security Check",
-                body = state.rootReport?.rootState?.label ?: "Not checked yet",
-                accent = if (state.rootReport?.rootState == LocalRootState.ROOT_ACTIVE) EmeraldMint else RealmeAmber,
-                onClick = onOpenRoot
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QsTile("Wi-Fi", if (profile.profileWifiTag) "Profile ON" else "Profile OFF", Icons.Filled.Wifi, profile.profileWifiTag, Modifier.weight(1f), onToggleWifi)
+                    QsTile("Bluetooth", if (profile.profileBluetoothTag) "Profile ON" else "Profile OFF", Icons.Filled.Bluetooth, profile.profileBluetoothTag, Modifier.weight(1f), onToggleBluetooth)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QsTile("Torch", if (state.torchEnabled) "ON" else "OFF", if (state.torchEnabled) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff, state.torchEnabled, Modifier.weight(1f), onToggleTorch)
+                    QsTile("Display", "${profile.brightnessPercent}%", Icons.Filled.Brightness6, profile.brightnessPercent < 100, Modifier.weight(1f), onOpenInternalDisplay)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QsTile("Sound", if (profile.soundEnabled) "ON" else "Muted", if (profile.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, profile.soundEnabled, Modifier.weight(1f), onToggleSound)
+                    QsTile("Airplane", if (profile.profileAirplaneTag) "UI ON" else "UI OFF", Icons.Filled.AirplanemodeActive, profile.profileAirplaneTag, Modifier.weight(1f), onToggleAirplane)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QsTile("Battery", if (profile.batterySaverMode) "Dim ON" else "${snap?.battery?.percent ?: 0}%", Icons.Filled.BatterySaver, profile.batterySaverMode, Modifier.weight(1f), onToggleBatterySaver)
+                    QsTile("Settings", "Internal", Icons.Filled.Settings, false, Modifier.weight(1f), onOpenInternalSettings)
+                }
+            }
+
+            if (profile.notificationsEnabled) {
+                Text("Profile Status Notifications", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                NotificationCard(
+                    title = "Host Hardware Telemetry",
+                    body = snap?.let {
+                        "${it.specs.model} • Android ${it.specs.androidVersion} • RAM ${it.ram.availableMb} MB free • ${"%.1f".format(it.battery.temperatureC)} °C"
+                    } ?: "Reading hardware metrics...",
+                    accent = CyberCyan,
+                    onClick = onOpenMonitor
+                )
+                NotificationCard(
+                    title = "Root Verification Status",
+                    body = state.rootReport?.rootState?.label ?: "Not checked yet",
+                    accent = if (state.rootReport?.rootState == LocalRootState.ROOT_ACTIVE) EmeraldMint else RealmeAmber,
+                    onClick = onOpenRoot
+                )
+            }
         }
     }
 }
@@ -796,19 +976,21 @@ private fun NotificationCard(title: String, body: String, accent: Color, onClick
 
 @Composable
 private fun AppDrawerOverlay(
-    apps: List<LocalAppItem>,
-    onLaunch: (LocalAppItem) -> Unit,
-    onPin: (LocalAppItem) -> Unit,
+    profileName: String,
+    externalApps: List<LocalAppItem>,
+    onLaunchInternal: (InternalCloudApp) -> Unit,
+    onClickExternal: (LocalAppItem) -> Unit,
+    onPinExternal: (LocalAppItem) -> Unit,
     onClose: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query) {
-        apps.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }
+    val filteredExternal = remember(externalApps, query) {
+        externalApps.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }
     }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg.copy(alpha = 0.96f))
+            .background(ObsidianBg.copy(alpha = 0.97f))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -820,7 +1002,7 @@ private fun AppDrawerOverlay(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search installed apps (${apps.size})") },
+                placeholder = { Text("Search $profileName drawer") },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = CyberCyan,
@@ -835,37 +1017,53 @@ private fun AppDrawerOverlay(
             }
         }
 
+        Text("Internal Cloud Phone Apps (Isolated)", style = MaterialTheme.typography.labelMedium, color = EmeraldMint)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            BuiltInTile("Settings", Icons.Filled.Settings, ElectricBlueBright) { onLaunchInternal(InternalCloudApp.SETTINGS) }
+            BuiltInTile("Files", Icons.Filled.Folder, RealmeAmber) { onLaunchInternal(InternalCloudApp.FILES) }
+            BuiltInTile("Notes", Icons.Filled.Description, CyberCyan) { onLaunchInternal(InternalCloudApp.NOTES) }
+            BuiltInTile("Calculator", Icons.Filled.Calculate, EmeraldMint) { onLaunchInternal(InternalCloudApp.CALCULATOR) }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            BuiltInTile("Monitor", Icons.Filled.DeveloperBoard, CyberCyan) { onLaunchInternal(InternalCloudApp.DEVICE_INFO) }
+            BuiltInTile("Root Check", Icons.Filled.AdminPanelSettings, ErrorRed) { onLaunchInternal(InternalCloudApp.ROOT_CHECK) }
+            BuiltInTile("Profiles", Icons.Filled.Tune, EmeraldMint) { onLaunchInternal(InternalCloudApp.PROFILES) }
+        }
+
+        Text(
+            text = "External Host Apps (Blocked in Sandbox — Tap shows info)",
+            style = MaterialTheme.typography.labelSmall,
+            color = RealmeAmber
+        )
+
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f)
         ) {
-            items(filtered, key = { it.packageName }) { app ->
+            items(filteredExternal, key = { it.packageName }) { app ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onLaunch(app) }
+                        .clickable { onClickExternal(app) }
                         .padding(4.dp)
                 ) {
-                    AppDrawableIcon(drawable = app.icon, fallbackLabel = app.label, size = 48.dp)
-                    Spacer(Modifier.height(4.dp))
+                    AppDrawableIcon(drawable = app.icon, fallbackLabel = app.label, size = 44.dp)
+                    Spacer(Modifier.height(3.dp))
+                    Text(app.label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "+ Home",
+                        text = "+ Pin",
                         style = MaterialTheme.typography.labelSmall,
                         color = CyberCyan,
-                        modifier = Modifier
-                            .clickable { onPin(app) }
-                            .padding(top = 2.dp)
+                        modifier = Modifier.clickable { onPinExternal(app) }
                     )
                 }
             }
@@ -906,10 +1104,17 @@ private fun HomeFolderTile(name: String, accent: Color, count: Int, onClick: () 
 }
 
 @Composable
-private fun BuiltInTile(label: String, icon: ImageVector, accent: Color, onClick: () -> Unit) {
+private fun BuiltInTile(
+    label: String,
+    icon: ImageVector,
+    accent: Color,
+    tag: String? = null,
+    onClick: () -> Unit
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(4.dp)
@@ -929,10 +1134,11 @@ private fun BuiltInTile(label: String, icon: ImageVector, accent: Color, onClick
 }
 
 @Composable
-private fun DockIcon(label: String, icon: ImageVector, accent: Color, onClick: () -> Unit) {
+private fun DockIcon(label: String, icon: ImageVector, accent: Color, tag: String, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .testTag(tag)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 4.dp)

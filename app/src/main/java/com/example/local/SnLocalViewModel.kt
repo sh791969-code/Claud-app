@@ -289,6 +289,20 @@ class SnLocalViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun clearProfileSandboxFiles(profile: LocalDeviceProfileEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val folder = profile.storageFolderName.ifBlank { "profile_${profile.id}" }
+            com.example.local.system.ProfileSandboxStorage.clearAll(getApplication(), folder)
+            recomputeProfileSizes(profiles.value)
+            recordLog("PROFILES", "Cleared Profile Files", profile.name, "OK")
+            setBanner("Cleared isolated files for '${profile.name}'.", isError = false)
+        }
+    }
+
+    fun refreshProfileStorageSizes() {
+        recomputeProfileSizes(profiles.value)
+    }
+
     fun addShortcutToActiveProfile(app: LocalAppItem, pageIndex: Int = 0, folderName: String? = null) {
         val profileId = _uiState.value.activeProfileId ?: profiles.value.firstOrNull()?.id ?: return
         viewModelScope.launch(Dispatchers.IO) {

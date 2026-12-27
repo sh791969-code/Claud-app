@@ -1,11 +1,9 @@
 package com.example.local.ui
 
-import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,17 +19,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.BatteryStd
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Brightness6
-import androidx.compose.material.icons.filled.DeveloperMode
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import com.example.local.LocalNavDestination
 import com.example.local.SnLocalUiState
 import com.example.local.data.PinnedLocalAppEntity
+import com.example.local.system.CloudAppLaunchOutcome
+import com.example.local.system.CloudPhoneIsolationPolicy
+import com.example.local.system.InternalCloudApp
 import com.example.local.system.LocalAppItem
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.ElectricBlueBright
@@ -70,9 +68,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class SettingShortcut(
+private data class InternalTileShortcut(
     val label: String,
-    val action: String,
+    val app: InternalCloudApp,
     val icon: ImageVector,
     val color: Color
 )
@@ -81,14 +79,15 @@ private data class SettingShortcut(
 fun SnLocalPhoneScreen(
     state: SnLocalUiState,
     pinnedApps: List<PinnedLocalAppEntity>,
-    onLaunchApp: (LocalAppItem) -> Unit,
-    onLaunchPackage: (String, String) -> Unit,
-    onOpenSetting: (String, String) -> Unit,
+    onLaunchApp: (LocalAppItem) -> Unit = {},
+    onLaunchPackage: (String, String) -> Unit = { _, _ -> },
+    onOpenSetting: (String, String) -> Unit = { _, _ -> },
     onNavigate: (LocalNavDestination) -> Unit
 ) {
     var showDrawer by remember { mutableStateOf(false) }
     var clock by remember { mutableStateOf("00:00") }
     var dateText by remember { mutableStateOf("") }
+    var blocked by remember { mutableStateOf<CloudAppLaunchOutcome.NotSupported?>(null) }
 
     LaunchedEffect(Unit) {
         val tFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -101,16 +100,15 @@ fun SnLocalPhoneScreen(
         }
     }
 
-    val shortcuts = remember {
+    val internalTiles = remember {
         listOf(
-            SettingShortcut("Wi-Fi", Settings.ACTION_WIFI_SETTINGS, Icons.Filled.Wifi, CyberCyan),
-            SettingShortcut("Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS, Icons.Filled.Bluetooth, ElectricBlueBright),
-            SettingShortcut("Display", Settings.ACTION_DISPLAY_SETTINGS, Icons.Filled.Brightness6, RealmeAmber),
-            SettingShortcut("Sound", Settings.ACTION_SOUND_SETTINGS, Icons.Filled.VolumeUp, EmeraldMint),
-            SettingShortcut("Storage", Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Icons.Filled.Storage, CyberCyan),
-            SettingShortcut("Battery", Settings.ACTION_BATTERY_SAVER_SETTINGS, Icons.Filled.BatteryStd, EmeraldMint),
-            SettingShortcut("Apps", Settings.ACTION_APPLICATION_SETTINGS, Icons.Filled.Apps, ElectricBlueBright),
-            SettingShortcut("Developer", Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, Icons.Filled.DeveloperMode, RealmeAmber)
+            InternalTileShortcut("Settings", InternalCloudApp.SETTINGS, Icons.Filled.Settings, ElectricBlueBright),
+            InternalTileShortcut("Files", InternalCloudApp.FILES, Icons.Filled.Folder, RealmeAmber),
+            InternalTileShortcut("Notes", InternalCloudApp.NOTES, Icons.Filled.Description, CyberCyan),
+            InternalTileShortcut("Calc", InternalCloudApp.CALCULATOR, Icons.Filled.Calculate, EmeraldMint),
+            InternalTileShortcut("Monitor", InternalCloudApp.DEVICE_INFO, Icons.Filled.DeveloperBoard, CyberCyan),
+            InternalTileShortcut("Root", InternalCloudApp.ROOT_CHECK, Icons.Filled.AdminPanelSettings, RealmeAmber),
+            InternalTileShortcut("Profiles", InternalCloudApp.PROFILES, Icons.Filled.Apps, EmeraldMint)
         )
     }
 
@@ -118,24 +116,43 @@ fun SnLocalPhoneScreen(
         state.installedApps.associateBy { it.packageName }
     }
 
+    val handleInternalNav: (InternalCloudApp) -> Unit = { app ->
+        when (app) {
+            InternalCloudApp.FILES -> onNavigate(LocalNavDestination.FILES)
+            InternalCloudApp.DEVICE_INFO -> onNavigate(LocalNavDestination.DEVICE_INFO)
+            InternalCloudApp.ROOT_CHECK -> onNavigate(LocalNavDestination.ROOT)
+            InternalCloudApp.PROFILES -> onNavigate(LocalNavDestination.PROFILES)
+            InternalCloudApp.SETTINGS -> onNavigate(LocalNavDestination.PHONE)
+            else -> onNavigate(LocalNavDestination.PHONE)
+        }
+    }
+
+    val handleExternalClick: (String, String) -> Unit = { pkg, label ->
+        val outcome = CloudPhoneIsolationPolicy.resolveLaunch(pkg, label)
+        if (outcome is CloudAppLaunchOutcome.NotSupported) {
+            blocked = outcome
+        } else if (outcome is CloudAppLaunchOutcome.OpenInternal) {
+            handleInternalNav(outcome.app)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg)
     ) {
-        // Honest Local Banner (Explicitly states NOT a virtual/remote device)
         Surface(
-            color = ElectricBlueBright.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, ElectricBlueBright.copy(alpha = 0.35f)),
+            color = EmeraldMint.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
             Text(
-                text = "Local Device Interface — controls apps & settings on this Android phone (not a remote virtual OS).",
+                text = "Isolated Local Cloud Phone Interface — never launches host Android apps or host Settings.",
                 style = MaterialTheme.typography.labelSmall,
-                color = CyberCyan,
+                color = EmeraldMint,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
             )
@@ -143,7 +160,7 @@ fun SnLocalPhoneScreen(
 
         if (showDrawer) {
             Text(
-                text = "Local App Drawer (${state.installedApps.size})",
+                text = "Profile App Drawer (${state.installedApps.size})",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color.White,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -160,7 +177,7 @@ fun SnLocalPhoneScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onLaunchApp(app) }
+                            .clickable { handleExternalClick(app.packageName, app.label) }
                             .padding(vertical = 4.dp)
                     ) {
                         AppDrawableIcon(drawable = app.icon, fallbackLabel = app.label, size = 48.dp)
@@ -184,7 +201,6 @@ fun SnLocalPhoneScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Live Clock Widget
                 Surface(
                     color = ObsidianSurface,
                     shape = RoundedCornerShape(20.dp),
@@ -195,30 +211,13 @@ fun SnLocalPhoneScreen(
                         modifier = Modifier.padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = clock,
-                            style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Light),
-                            color = Color.White
-                        )
-                        Text(
-                            text = dateText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = CyberCyan
-                        )
-                        state.telemetry?.battery?.let { bat ->
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Battery ${bat.percent}% • ${bat.statusLabel} • ${state.telemetry.network.transportLabel}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
-                            )
-                        }
+                        Text(clock, style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Light), color = Color.White)
+                        Text(dateText, style = MaterialTheme.typography.labelMedium, color = CyberCyan)
                     }
                 }
 
-                // Android Settings Shortcuts
                 Text(
-                    text = "System Settings Shortcuts",
+                    text = "Internal Cloud Phone Apps",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White
                 )
@@ -228,14 +227,14 @@ fun SnLocalPhoneScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.height(170.dp)
                 ) {
-                    items(shortcuts, key = { it.label }) { item ->
+                    items(internalTiles, key = { it.label }) { item ->
                         Surface(
                             color = ObsidianSurfaceVariant,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, ObsidianCardBorder),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { onOpenSetting(item.action, item.label) }
+                                .clickable { handleInternalNav(item.app) }
                         ) {
                             Column(
                                 modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
@@ -249,60 +248,46 @@ fun SnLocalPhoneScreen(
                     }
                 }
 
-                // Pinned Local Apps
                 Text(
-                    text = "Pinned Apps (${pinnedApps.size})",
+                    text = "Pinned External Shortcuts (${pinnedApps.size})",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White
                 )
-                if (pinnedApps.isEmpty()) {
-                    Text(
-                        text = "Pin any app from App Manager to access it quickly from this local home screen.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        items(pinnedApps, key = { it.packageName }) { pinned ->
-                            val match = iconMap[pinned.packageName]
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onLaunchPackage(pinned.packageName, pinned.label) }
-                                    .padding(4.dp)
-                            ) {
-                                AppDrawableIcon(drawable = match?.icon, fallbackLabel = pinned.label, size = 46.dp)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(pinned.label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(pinnedApps, key = { it.packageName }) { pinned ->
+                        val match = iconMap[pinned.packageName]
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { handleExternalClick(pinned.packageName, pinned.label) }
+                                .padding(4.dp)
+                        ) {
+                            AppDrawableIcon(drawable = match?.icon, fallbackLabel = pinned.label, size = 46.dp)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(pinned.label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
         }
 
-        // Smartphone Navigation Controls Bar
         Surface(
             color = ObsidianSurface,
             border = BorderStroke(1.dp, ObsidianCardBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    if (showDrawer) showDrawer = false else onNavigate(LocalNavDestination.DASHBOARD)
-                }) {
+                IconButton(onClick = { if (showDrawer) showDrawer = false else onNavigate(LocalNavDestination.PROFILES) }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
                 IconButton(onClick = { onNavigate(LocalNavDestination.FILES) }) {
@@ -314,10 +299,19 @@ fun SnLocalPhoneScreen(
                 IconButton(onClick = { showDrawer = !showDrawer }) {
                     Icon(Icons.Filled.Apps, contentDescription = "App Drawer", tint = CyberCyan)
                 }
-                IconButton(onClick = { onNavigate(LocalNavDestination.SETTINGS) }) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
+                IconButton(onClick = { onNavigate(LocalNavDestination.PHONE) }) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Cloud Phone Settings", tint = Color.White)
                 }
             }
         }
+    }
+
+    blocked?.let { outcome ->
+        NotSupportedIsolationDialog(
+            blocked = outcome,
+            canRemoveShortcut = false,
+            onRemoveShortcut = {},
+            onDismiss = { blocked = null }
+        )
     }
 }
