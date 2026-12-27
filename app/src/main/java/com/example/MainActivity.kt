@@ -126,21 +126,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: CloudPhoneViewModel by viewModels()
-    private val isInPipMode = mutableStateOf(false)
+    private val localViewModel: com.example.local.SnLocalViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        viewModel.handleShortcutIntent(intent)
 
         setContent {
-            CloudPhoneTheme {
-                CloudPhoneAppRoot(
-                    viewModel = viewModel,
-                    isInPipMode = isInPipMode.value,
-                    onEnterPipMode = { enterMobilePipMode() }
-                )
+            CloudPhoneTheme(darkTheme = true) {
+                com.example.local.ui.SnLocalAppRoot(viewModel = localViewModel)
             }
         }
     }
@@ -148,7 +142,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        viewModel.handleShortcutIntent(intent)
     }
 
     override fun onPictureInPictureModeChanged(
@@ -156,7 +149,6 @@ class MainActivity : ComponentActivity() {
         newConfig: android.content.res.Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        isInPipMode.value = isInPictureInPictureMode
     }
 
     private fun enterMobilePipMode(): Boolean {

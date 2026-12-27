@@ -1,0 +1,12 @@
+services:
+  sn-backend:
+    build: ./backend
+    container_name: sn-cloud-backend
+    restart: unless-stopped
+    env_file:
+      - ./deploy/env.vps
+    network_mode: host
+    volumes:
+      - ./data:/app/data
+      - /opt/android-sdk:/opt/android-sdk:ro
+    # Keep ADB bound strictly to localhost; never expose port 5554/5555 publicly.
